@@ -62,8 +62,8 @@ public final class OrbitalGunStage {
     // —— 这样任意锁定时长（20–400 tick 可配）都按同一节奏运镜。
     // 数值与 tools/shader_preview.py 的 gun_camera_at 保持一致。
     private static final double[] CAM_TIMES = {
-            0.0D, 0.20D, 0.52D, 1.0D, FIRE_TICKS, FIRE_TICKS + WATCH_TICKS};
-    private static final int LOCK_KEY_COUNT = 4;
+            0.0D, 0.20D, 0.45D, 0.75D, 1.0D, FIRE_TICKS, FIRE_TICKS + WATCH_TICKS};
+    private static final int LOCK_KEY_COUNT = 5;
     // 每行 = {px,py,pz, tx,ty,tz, tanHalf}
     private static final double[][] CAM_POSES = {
             // M0 远景建立：整炮斜入画，缓慢压向炮身
@@ -72,8 +72,12 @@ public final class OrbitalGunStage {
             {-30.0D, 9.0D, 1.0D, -0.6D, 0.0D, -6.0D, 0.46D},
             // M1 沿炮身掠行：线圈依次从画面下缘掠过
             {-12.0D, 3.5D, -7.0D, -0.4D, 0.1D, -10.0D, 0.36D},
-            // M2 炮口特写：长焦看充能波收束、聚焦爪亮起
-            {-6.0D, 2.0D, -13.5D, 0.0D, 0.2D, -16.5D, 0.27D},
+            // M2 炮口特写（v6.5 重摆）：v2 的炮管延伸到 z=+2，旧机位贴着管侧只能看到
+            // 一片暗侧板 —— 挪到炮口组正侧前方，看充能波收束 + 聚焦爪向心收拢
+            {-6.5D, 2.0D, -15.0D, 0.0D, 0.1D, -17.2D, 0.24D},
+            // M2→fire 保持段：机位已到位（0.75·lock），只做一点缓慢推近 ——
+            // v6.1 的特写只在开火瞬间存在一帧，钱镜头根本没机会被看到
+            {-6.2D, 1.9D, -15.4D, 0.0D, 0.1D, -17.2D, 0.24D},
             // M3 开火：机位被「冲击」推离（拉到炮口 23 单位外，白闪只占头 2 tick）+ 拉开视场
             {-14.0D, 6.5D, -3.0D, 0.0D, 0.2D, -16.5D, 0.36D},
             // M4 目送：上抬俯视，弹道向深空出画
@@ -132,8 +136,9 @@ public final class OrbitalGunStage {
         }
 
         // —— 淡入淡出：镜头不该硬切进来；目送段末尾让位给地面镜头
+        //    （v6.5 淡出 6→8t：弹丸波拖尾看得完）
         float fadeIn = Mth.clamp((float) ((elapsed - START_TICKS) / FADE_IN_TICKS), 0.0F, 1.0F);
-        float fadeOut = Mth.clamp((float) ((end - elapsed) / 6.0D), 0.0F, 1.0F);
+        float fadeOut = Mth.clamp((float) ((end - elapsed) / 8.0D), 0.0F, 1.0F);
         float alpha = Math.min(fadeIn, fadeOut);
         if (alpha <= 0.01F) {
             return;

@@ -422,11 +422,18 @@ public final class OrbitalStrikeManager {
                         1, 0.0D, 0.0D, 0.0D, 0.0D);
             }
         }
-        // 每 8 tick 一次的电弧音。
-        // 音量 3 = 48 格可闻：见证机位拉出去之后仍听得到「还在锁定」。
-        if (age % 8 == 0) {
+        // 电弧音（音量 3 = 48 格可闻：见证机位拉出去之后仍听得到「还在锁定」）。
+        // v6.5 节拍：前半程每 8t，后半程（0.5·lock 起「电容组并联」）加密到每 4t，
+        // 音调随充能爬升 —— 让充能推进在耳朵里也有坡度。
+        int arcEvery = age >= strike.lockTicks / 2 ? 4 : 8;
+        if (age % arcEvery == 0) {
             level.playSound(null, target, SoundEvents.BEACON_AMBIENT, SoundSource.PLAYERS,
-                    3.0F, 1.8F);
+                    3.0F, 1.5F + progress * 0.6F);
+        }
+        // 「上膛」：0.02·lock 处一声闷响，与装置特写里的机械感对齐。
+        if (age == Math.max(2, Math.round(strike.lockTicks * 0.02F))) {
+            level.playSound(null, target, SoundEvents.ANVIL_LAND, SoundSource.PLAYERS,
+                    2.0F, 0.7F);
         }
         // 自定义「能量火花」：从外圈向目标点聚拢（count=0 才能用显式初速度）。
         // 收拢半径按模式变 —— 长矛像在压缩一根针，奇点像在把一整片区域拽过来。

@@ -275,15 +275,16 @@ def preview_orbit_gun_fired(ctx, width, height):
 GUN_LOCK_TICKS = 140          # 与 Config.lock_ticks 默认一致
 GUN_FIRE_TICKS = 7
 GUN_WATCH_TICKS = 9
-GUN_LOCK_KEY_COUNT = 4
-# 前 4 个刻度 = 锁定时长的倍率；后 2 个 = 锁定结束后再过的 tick 数
-GUN_CAM_TIMES = [0.0, 0.20, 0.52, 1.0, GUN_FIRE_TICKS, GUN_FIRE_TICKS + GUN_WATCH_TICKS]
+GUN_LOCK_KEY_COUNT = 5
+# 前 5 个刻度 = 锁定时长的倍率；后 2 个 = 锁定结束后再过的 tick 数
+GUN_CAM_TIMES = [0.0, 0.20, 0.45, 0.75, 1.0, GUN_FIRE_TICKS, GUN_FIRE_TICKS + GUN_WATCH_TICKS]
 # 每行 = px, py, pz, tx, ty, tz, tanHalf（炮身空间：炮轴 y=0，炮口 z=-18）
 GUN_CAM_POSES = [
     (-34.0, 11.0, 4.0, -1.0, 0.0, -5.0, 0.50),    # M0 远景建立
     (-30.0, 9.0, 1.0, -0.6, 0.0, -6.0, 0.46),     # M0→M1 边界
     (-12.0, 3.5, -7.0, -0.4, 0.1, -10.0, 0.36),   # M1 沿炮身掠行
-    (-6.0, 2.0, -13.5, 0.0, 0.2, -16.5, 0.27),    # M2 炮口特写
+    (-6.5, 2.0, -15.0, 0.0, 0.1, -17.2, 0.24),    # M2 炮口特写（v6.5 重摆到炮口组正侧前方）
+    (-6.2, 1.9, -15.4, 0.0, 0.1, -17.2, 0.24),    # M2→fire 保持段（微推近）
     (-14.0, 6.5, -3.0, 0.0, 0.2, -16.5, 0.36),    # M3 开火推离（拉到 23 单位外，白闪只占头 2 tick）
     (-5.0, 15.0, 7.0, 0.0, -0.5, -24.0, 0.46),    # M4 目送
 ]
@@ -351,13 +352,14 @@ def preview_orbit_gun_shots(ctx, width, height):
     shots = [
         ("orbit_gun_m0", 0.10 * GUN_LOCK_TICKS),
         ("orbit_gun_m1", 0.35 * GUN_LOCK_TICKS),
-        ("orbit_gun_m2", 0.78 * GUN_LOCK_TICKS),
+        ("orbit_gun_m2", 0.92 * GUN_LOCK_TICKS),
         ("orbit_gun_m3", GUN_LOCK_TICKS + 3.0),
         ("orbit_gun_m4", GUN_LOCK_TICKS + 11.0),
     ]
     last = None
     for name, elapsed in shots:
-        fired = max(0.0, elapsed - GUN_LOCK_TICKS) / 20.0
+        # 与 Java 侧一致：未开火必须给 -1（给 0 会触发 gFlash=1 的白爆帧，污染自检）
+        fired = (elapsed - GUN_LOCK_TICKS) / 20.0 if elapsed > GUN_LOCK_TICKS else -1.0
         charge = min(1.0, elapsed / GUN_LOCK_TICKS)
         uniforms = _gun_uniforms_from_shot(gun_camera_at(elapsed), width, height, charge, fired)
         vsrc = load(SHADERS / "core/orbit_gun.vsh")
