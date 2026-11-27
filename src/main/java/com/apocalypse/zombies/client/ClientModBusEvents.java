@@ -7,10 +7,12 @@ import com.apocalypse.zombies.client.model.CorroderModel;
 import com.apocalypse.zombies.client.model.CrusherModel;
 import com.apocalypse.zombies.client.model.ScreamerModel;
 import com.apocalypse.zombies.client.renderer.BrideGeoRenderer;
+import com.apocalypse.zombies.client.renderer.BomberZombieGeoRenderer;
 import com.apocalypse.zombies.client.renderer.CatGirlGeoRenderer;
 import com.apocalypse.zombies.registry.ModMenus;
 import com.apocalypse.zombies.registry.ModParticles;
 import com.apocalypse.zombies.client.renderer.OverlordGeoRenderer;
+import com.apocalypse.zombies.client.renderer.SiegeZombieGeoRenderer;
 import com.apocalypse.zombies.client.renderer.SoldierGeoRenderer;
 import com.apocalypse.zombies.client.renderer.CharmedZombieRenderer;
 import com.apocalypse.zombies.client.renderer.CorroderRenderer;
@@ -97,6 +99,10 @@ public final class ClientModBusEvents {
         event.registerEntityRenderer(ModEntities.MARKSMAN.get(), MarksmanGeoRenderer::new);
         event.registerEntityRenderer(ModEntities.BRIDE.get(), BrideGeoRenderer::new);
         event.registerEntityRenderer(ModEntities.SOLDIER.get(), SoldierGeoRenderer::new);
+        // 攻城僵尸：三副外形按 tier 切换（GeoModel 内部查 ClientZombieTiers）
+        event.registerEntityRenderer(ModEntities.SIEGE_ZOMBIE.get(), SiegeZombieGeoRenderer::new);
+        // 爆破者：膨胀→自爆的精英
+        event.registerEntityRenderer(ModEntities.BOMBER.get(), BomberZombieGeoRenderer::new);
         // 轨道卫星展示实体：静态 GeckoLib 模型（无 AI、不可推动），替换 LASER 平台的方块卫星
         event.registerEntityRenderer(ModEntities.ORBIT_SATELLITE.get(),
                 com.apocalypse.zombies.client.renderer.OrbitSatelliteRenderer::new);

@@ -86,7 +86,15 @@ public enum EliteAbility {
     /** 尸潮之主「疫雾」：弯腰张口，命中瞬间在脚下铺一团持续 8 秒的毒雾（只伤活人，不伤僵尸）。Phase 2 起有。 */
     PLAGUE_MIST(38, 20),
     /** 尸潮之主「尸潮尖啸」：仰头长啸，命中瞬间 16 格击退 + 失明，并当场再召 3 只僵尸。Phase 3 有。 */
-    HORDE_SCREECH(46, 23);
+    HORDE_SCREECH(46, 23),
+
+    /**
+     * 爆破者「自爆」：点燃引信后原地膨胀 1.2 秒，命中瞬间引爆自己。
+     *
+     * <p>和其它扩充技能一样**只能追加在末尾**：{@code byId} 用 ordinal 联网同步，
+     * 插在中间会让所有精英的施法状态错位到别的技能上。</p>
+     */
+    SELF_DESTRUCT(30, 24);
 
     private static final EliteAbility[] BY_ID = values();
 

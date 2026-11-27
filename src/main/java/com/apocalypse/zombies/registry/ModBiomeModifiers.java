@@ -2,6 +2,7 @@ package com.apocalypse.zombies.registry;
 
 import com.apocalypse.zombies.ApocalypseZombies;
 import com.apocalypse.zombies.world.EliteSpawnBiomeModifier;
+import com.apocalypse.zombies.world.SiegeSpawnBiomeModifier;
 import com.mojang.serialization.Codec;
 
 import net.minecraftforge.common.world.BiomeModifier;
@@ -21,6 +22,10 @@ public final class ModBiomeModifiers {
 
     public static final RegistryObject<Codec<EliteSpawnBiomeModifier>> ELITE_SPAWNS =
             SERIALIZERS.register("elite_spawns", () -> EliteSpawnBiomeModifier.CODEC);
+
+    /** 攻城僵尸独立的刷新池修饰器：权重有单独的 config 旋钮。 */
+    public static final RegistryObject<Codec<SiegeSpawnBiomeModifier>> SIEGE_SPAWNS =
+            SERIALIZERS.register("siege_spawns", () -> SiegeSpawnBiomeModifier.CODEC);
 
     private ModBiomeModifiers() {
     }

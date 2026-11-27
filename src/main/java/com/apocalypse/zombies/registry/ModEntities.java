@@ -19,6 +19,7 @@ import com.apocalypse.zombies.entity.AcidProjectile;
 import com.apocalypse.zombies.entity.BouquetProjectile;
 import com.apocalypse.zombies.entity.BoneLockArrow;
 import com.apocalypse.zombies.entity.BrideZombie;
+import com.apocalypse.zombies.entity.BomberZombie;
 import com.apocalypse.zombies.entity.CatGirlEntity;
 import com.apocalypse.zombies.entity.BulletProjectile;
 import com.apocalypse.zombies.entity.CharmedZombie;
@@ -26,6 +27,7 @@ import com.apocalypse.zombies.entity.CorroderZombie;
 import com.apocalypse.zombies.entity.CrusherZombie;
 import com.apocalypse.zombies.entity.MarksmanSkeleton;
 import com.apocalypse.zombies.entity.ScreamerZombie;
+import com.apocalypse.zombies.entity.SiegeZombie;
 import com.apocalypse.zombies.entity.SoldierZombie;
 import com.apocalypse.zombies.entity.GiantArrow;
 import com.apocalypse.zombies.entity.HordeOverlord;
@@ -108,6 +110,28 @@ public final class ModEntities {
                     .sized(0.6F, 2.0F)
                     .clientTrackingRange(12)
                     .build("soldier_zombie"));
+
+    /**
+     * 攻城僵尸：走进化天梯的主线变种，tier 决定外形与能力（拆墙 / 叠柱 / 搭桥）。
+     *
+     * <p>命中箱按最矮的「游荡者」外形给（30u ≈ 1.9 格）：GeckoLib 不缩放模型，
+     * 命中箱对不上会出现「斧头砍得到、碰撞箱碰不到」的失衡。tier 放大走的是
+     * {@code ZombieRenderEvents} 的统一缩放，碰撞箱本来就不跟着变 —— 和原版僵尸一致。</p>
+     */
+    public static final RegistryObject<EntityType<SiegeZombie>> SIEGE_ZOMBIE =
+            ENTITY_TYPES.register("siege_zombie", () -> EntityType.Builder
+                    .<SiegeZombie>of(SiegeZombie::new, MobCategory.MONSTER)
+                    .sized(0.6F, 1.95F)
+                    .clientTrackingRange(12)
+                    .build("siege_zombie"));
+
+    /** 爆破者：血月 / 尸潮专属的自爆精英，不进自然刷怪表。 */
+    public static final RegistryObject<EntityType<BomberZombie>> BOMBER =
+            ENTITY_TYPES.register("bomber_zombie", () -> EntityType.Builder
+                    .<BomberZombie>of(BomberZombie::new, MobCategory.MONSTER)
+                    .sized(0.7F, 1.55F)
+                    .clientTrackingRange(12)
+                    .build("bomber_zombie"));
 
     /**
      * 尸潮之主：三阶段 Boss，2500 点生命。
@@ -277,6 +301,8 @@ public final class ModEntities {
         event.put(BRIDE.get(), BrideZombie.createAttributes().build());
         event.put(CHARMED.get(), CharmedZombie.createAttributes().build());
         event.put(SOLDIER.get(), SoldierZombie.createAttributes().build());
+        event.put(SIEGE_ZOMBIE.get(), SiegeZombie.createAttributes().build());
+        event.put(BOMBER.get(), BomberZombie.createAttributes().build());
         event.put(OVERLORD.get(), HordeOverlord.createAttributes().build());
         event.put(CAT_GIRL.get(), CatGirlEntity.createAttributes().build());
     }

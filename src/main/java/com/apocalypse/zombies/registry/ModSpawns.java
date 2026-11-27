@@ -46,6 +46,10 @@ public final class ModSpawns {
             registerElite(ModEntities.CORRODER);
             registerElite(ModEntities.MARKSMAN);
             register(ModEntities.SOLDIER, ModSpawns::canSoldierSpawn);
+            // 攻城僵尸：走通用精英判定（含蘑菇岛排除）。是否真的进刷新池由
+            // SiegeSpawnBiomeModifier 读 config 的 siege.spawn_weight 决定。
+            registerElite(ModEntities.SIEGE_ZOMBIE);
+            // 爆破者刻意不登记：它只由血月波 / 尸潮按进化等级投放（见 MoonEventManager / HordeManager）
         });
     }
 

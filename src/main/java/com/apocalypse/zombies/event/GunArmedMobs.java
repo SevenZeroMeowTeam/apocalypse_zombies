@@ -3,10 +3,12 @@ package com.apocalypse.zombies.event;
 import com.apocalypse.zombies.ApocalypseZombies;
 import com.apocalypse.zombies.Config;
 import com.apocalypse.zombies.entity.AbstractEliteZombie;
+import com.apocalypse.zombies.entity.BomberZombie;
 import com.apocalypse.zombies.entity.BrideZombie;
 import com.apocalypse.zombies.entity.CharmedZombie;
 import com.apocalypse.zombies.entity.CorroderZombie;
 import com.apocalypse.zombies.entity.GunAttackGoal;
+import com.apocalypse.zombies.entity.SiegeZombie;
 import com.apocalypse.zombies.entity.SoldierZombie;
 import com.apocalypse.zombies.item.GunItem;
 import com.apocalypse.zombies.item.GunProfile;
@@ -112,11 +114,16 @@ public final class GunArmedMobs {
     /**
      * 已经有自己的远程身份的那几只不该再配枪：残兵是弓 + 投掷 TNT，腐蚀者是酸液弹，
      * 美女僵尸与她召出来的召奬走各自的配枪通道（{@code armMinion}）。
+     *
+     * <p>攻城僵尸与爆破者同样不配枪：前者的「武器」是墙和柱子（配了枪就会站在远处对射，
+     * 拆墙目标再也轮不到），后者是自爆（手里插一把枪只会跟着膨胀动画乱晃）。</p>
      */
     private static boolean hasItsOwnRangedWeapon(Zombie zombie) {
         return zombie instanceof SoldierZombie
                 || zombie instanceof CorroderZombie
                 || zombie instanceof CharmedZombie
-                || zombie instanceof BrideZombie;
+                || zombie instanceof BrideZombie
+                || zombie instanceof SiegeZombie
+                || zombie instanceof BomberZombie;
     }
 }

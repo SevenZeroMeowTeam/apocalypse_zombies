@@ -31,6 +31,19 @@ public final class ModBlocks {
                     .lightLevel(state -> 7)
                     .noOcclusion()));
 
+    /**
+     * 尸壤块：攻城僵尸叠柱 / 搭桥时凭空放下的方块。
+     *
+     * <p>硬度 0.5（空手约 0.75 秒拆掉）、爆炸抗性 0.5 —— 它是「压力」而不是违章建筑：
+     * 玩家随时能一巴掌把僵尸搭的坡拆了，爆破者自己的爆炸也能把它抹掉。
+     * 掉落表见 {@code data/apocalypse_zombies/loot_tables/blocks/corpse_soil.json}。</p>
+     */
+    public static final RegistryObject<Block> CORPSE_SOIL = BLOCKS.register("corpse_soil",
+            () -> new Block(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_BROWN)
+                    .strength(0.5F, 0.5F)
+                    .sound(SoundType.SOUL_SOIL)));
+
     // ---- v4.0.8 轨道设施装饰方块（只用于 orbit 维度，不可破坏、无物品形态） ----
     public static final RegistryObject<Block> FACILITY_HULL = facility("facility_hull", MapColor.COLOR_GRAY, 0);
     public static final RegistryObject<Block> FACILITY_GOLD = facility("facility_gold", MapColor.GOLD, 0);

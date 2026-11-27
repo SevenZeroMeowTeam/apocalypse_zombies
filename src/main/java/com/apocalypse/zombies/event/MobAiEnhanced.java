@@ -9,6 +9,7 @@ import com.apocalypse.zombies.Config;
 import com.apocalypse.zombies.entity.GunAttackGoal;
 import com.apocalypse.zombies.entity.KeepDistanceGoal;
 import com.apocalypse.zombies.entity.MarksmanSkeleton;
+import com.apocalypse.zombies.entity.SiegeZombie;
 import com.apocalypse.zombies.entity.ai.GiantArrowGoal;
 import com.apocalypse.zombies.entity.ai.GolemGuardGoal;
 import com.apocalypse.zombies.entity.ai.PreyTargetGoal;
@@ -166,8 +167,12 @@ public final class MobAiEnhanced {
                 applyModifier(monster, Attributes.MOVEMENT_SPEED, HOSTILE_SPEED_ID, "apocalypse_ai_speed",
                         monster.getAttributeBaseValue(Attributes.MOVEMENT_SPEED) * speedMul);
             }
-            if (Config.AI_SURROUND_ENABLED.get() && !hasRangedIdentity(monster)) {
-                // 优先级 1：必须比原版近战 Goal（僵尸 2 / 蜘蛛 3）更优先，否则拿不到 MOVE
+            if (Config.AI_SURROUND_ENABLED.get() && !hasRangedIdentity(monster)
+                    && !(monster instanceof SiegeZombie)) {
+                // 优先级 1：必须比原版近战 Goal（僵尸 2 / 蜘蛛 3）更优先，否则拿不到 MOVE。
+                // 攻城僵尸除外：它的「拆墙 / 叠柱」也在 1 号位，而环形走位会一直占住 MOVE，
+                // 把近战（2 号位）饿死 —— 实测表现是绕着目标转圈却一下不打。
+                // 它自己的两个攻城 Goal 已经承担了走位，不需要外圈站位。
                 addOnce(monster.goalSelector, 1, SurroundGoal.class,
                         () -> new SurroundGoal(monster, 1.0D, Config.AI_SURROUND_RANGE.get(), 2.0D));
             }

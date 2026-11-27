@@ -1,6 +1,7 @@
 package com.apocalypse.zombies.horde;
 
 import com.apocalypse.zombies.Config;
+import com.apocalypse.zombies.entity.AbstractEliteZombie;
 import com.apocalypse.zombies.entity.HordeOverlord;
 import com.apocalypse.zombies.moon.MoonEventManager;
 import com.apocalypse.zombies.registry.ModEntities;
@@ -257,14 +258,17 @@ public final class HordeManager {
             if (pos == null) {
                 continue;
             }
-            Zombie zombie = EntityType.ZOMBIE.create(level);
+            Zombie zombie = createWaveMob(level, random);
             if (zombie == null) {
                 continue;
             }
             zombie.moveTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, random.nextFloat() * 360.0F, 0.0F);
             zombie.finalizeSpawn(level, level.getCurrentDifficultyAt(pos), MobSpawnType.EVENT, null, null);
             zombie.setPersistenceRequired();
-            ZombieEvolution.setTier(zombie, ZombieEvolution.rollHordeTier(zombie, level, waveIndex), false);
+            // 精英（爆破者）不走进化天梯：直接调 setTier 会把数值和名牌套到它身上
+            if (!(zombie instanceof AbstractEliteZombie)) {
+                ZombieEvolution.setTier(zombie, ZombieEvolution.rollHordeTier(zombie, level, waveIndex), false);
+            }
             zombie.setTarget(anchor);
             if (level.addFreshEntity(zombie)) {
                 LIVING.add(zombie.getUUID());
@@ -272,6 +276,32 @@ public final class HordeManager {
             }
         }
         return spawned;
+    }
+
+    /**
+     * 一波里每一只的具体种类：按进化等级掺入爆破者与攻城僵尸。
+     *
+     * <p>两个比例都是「替换」而不是「追加」：这一波的 head count 已经由
+     * {@link #rollWaveSize} 定死，掺入只改变成分。等级越高，攻城僵尸占比越大
+     * （{@code siege.horde_share} + 每级 5%，封顶 75%）。</p>
+     */
+    private static Zombie createWaveMob(ServerLevel level, RandomSource random) {
+        int evolution = MoonEventManager.getEvolutionLevel(level);
+        if (evolution >= Config.BOMBER_FROM_EVOLUTION_LEVEL.get()
+                && random.nextDouble() < Config.BOMBER_HORDE_CHANCE.get()) {
+            Zombie bomber = ModEntities.BOMBER.get().create(level);
+            if (bomber != null) {
+                return bomber;
+            }
+        }
+        double siegeShare = Math.min(0.75D, Config.SIEGE_HORDE_SHARE.get() + evolution * 0.05D);
+        if (random.nextDouble() < siegeShare) {
+            Zombie siege = ModEntities.SIEGE_ZOMBIE.get().create(level);
+            if (siege != null) {
+                return siege;
+            }
+        }
+        return EntityType.ZOMBIE.create(level);
     }
 
     /**

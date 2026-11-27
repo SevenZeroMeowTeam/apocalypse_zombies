@@ -131,6 +131,48 @@ public final class Config {
     /** Hard cap on how many elites a single siege wave may bring. */
     public static final ForgeConfigSpec.IntValue ELITE_HORDE_MAX_PER_WAVE;
 
+    // ---- Siege zombies（攻城僵尸：拆墙 / 叠柱 / 搭桥）----
+    /** 攻城僵尸的自然生成开关（走 {@code SiegeSpawnBiomeModifier}）。 */
+    public static final ForgeConfigSpec.BooleanValue SIEGE_NATURAL_SPAWN;
+    /** 攻城僵尸在怪物刷新池里的权重（原版僵尸 = 100）。 */
+    public static final ForgeConfigSpec.IntValue SIEGE_SPAWN_WEIGHT;
+    /** 血月主动刷怪波里，攻城僵尸替代普通僵尸的比例。 */
+    public static final ForgeConfigSpec.DoubleValue SIEGE_BLOOD_MOON_SHARE;
+    /** 尸潮波次里，攻城僵尸替代普通僵尸的比例（随等级再加）。 */
+    public static final ForgeConfigSpec.DoubleValue SIEGE_HORDE_SHARE;
+    /** 从第几阶进化等级起解锁「拆墙」能力（0 = 出厂就会）。 */
+    public static final ForgeConfigSpec.IntValue SIEGE_BREAK_FROM_TIER;
+    /** 隔墙索敌半径（格）：攻城僵尸只按距离锁定目标，不看视线与可达性。 */
+    public static final ForgeConfigSpec.IntValue SIEGE_SENSE_RANGE;
+    /** 砸穿一格方块需要多少 tick（20 = 1 秒）。 */
+    public static final ForgeConfigSpec.IntValue SIEGE_BREAK_TICKS;
+    /** 砸穿一格之后的冷却（tick）。 */
+    public static final ForgeConfigSpec.IntValue SIEGE_BREAK_COOLDOWN;
+    /** 拆墙索敌半径（格）。 */
+    public static final ForgeConfigSpec.IntValue SIEGE_BREAK_RADIUS;
+    /** 从第几阶进化等级起解锁「叠柱攀爬 / 搭桥」能力。 */
+    public static final ForgeConfigSpec.IntValue SIEGE_BUILD_FROM_TIER;
+    /** 叠一层柱 / 铺一格桥之后的冷却（tick）。 */
+    public static final ForgeConfigSpec.IntValue SIEGE_BUILD_COOLDOWN;
+    /** 是否允许搭桥（关掉只保留垂直叠柱）。 */
+    public static final ForgeConfigSpec.BooleanValue SIEGE_BRIDGE_ENABLED;
+    /** 放置用的方块 id（默认本模组的尸壤块，硬度低、玩家一拍就掉）。 */
+    public static final ForgeConfigSpec.ConfigValue<String> SIEGE_BUILD_BLOCK;
+
+    // ---- Bomber zombies（自爆爆破者：血月 / 尸潮专属）----
+    /** 从第几级全局进化等级起，血月波与尸潮开始带爆破者（低于它绝不出场）。 */
+    public static final ForgeConfigSpec.IntValue BOMBER_FROM_EVOLUTION_LEVEL;
+    /** 血月主动刷怪波里，每一只替换成爆破者的概率。 */
+    public static final ForgeConfigSpec.DoubleValue BOMBER_BLOOD_MOON_CHANCE;
+    /** 尸潮波次里每一只替换成爆破者的概率。 */
+    public static final ForgeConfigSpec.DoubleValue BOMBER_HORDE_CHANCE;
+    /** 起爆判定距离（格）：目标进这个圈就开始膨胀。 */
+    public static final ForgeConfigSpec.DoubleValue BOMBER_TRIGGER_RANGE;
+    /** 爆炸半径（格，原版 TNT = 4）。 */
+    public static final ForgeConfigSpec.DoubleValue BOMBER_EXPLOSION_RADIUS;
+    /** 爆炸是否破坏方块（关掉只伤人）。 */
+    public static final ForgeConfigSpec.BooleanValue BOMBER_BREAKS_BLOCKS;
+
     // ---- AI enhancements (hostile mobs / skeleton giant arrow / villagers / iron golems) ----
     public static final ForgeConfigSpec.BooleanValue AI_HOSTILE_ENABLED;
     public static final ForgeConfigSpec.IntValue AI_FOLLOW_RANGE;
@@ -698,6 +740,61 @@ public final class Config {
                 .defineInRange("elite_horde_from_wave", 2, 0, 12);
         ELITE_HORDE_MAX_PER_WAVE = b.comment("Cap on elites per wave; later waves bring more until this caps out.")
                 .defineInRange("elite_horde_max_per_wave", 3, 0, 12);
+        b.pop();
+
+        b.comment("Siege zombies: they demolish walls, pillar up to raised targets and bridge gaps.",
+                        "The abilities unlock by evolution tier, so a fresh one only chases and bites.")
+                .push("siege");
+        SIEGE_NATURAL_SPAWN = b.comment("Allow siege zombies to spawn naturally in the overworld.")
+                .define("natural_spawn", true);
+        SIEGE_SPAWN_WEIGHT = b.comment("Spawn weight inside the monster category (vanilla zombie = 100).",
+                        "0 keeps them out of natural spawns; blood moon waves and the spawn egg still work.")
+                .defineInRange("spawn_weight", 6, 0, 100);
+        SIEGE_BLOOD_MOON_SHARE = b.comment("Share of the blood moon's active spawns that become siege zombies.")
+                .defineInRange("blood_moon_share", 0.45D, 0.0D, 1.0D);
+        SIEGE_HORDE_SHARE = b.comment("Share of a horde wave that becomes siege zombies.",
+                        "Grows with the global evolution level, this is the base value at level 0.")
+                .defineInRange("horde_share", 0.25D, 0.0D, 1.0D);
+        SIEGE_BREAK_FROM_TIER = b.comment("Evolution tier that unlocks wall breaking (0 = from birth).",
+                        "Tier 2 is the 'breaker' look, tier 4 the 'engineer' look.")
+                .defineInRange("break_from_tier", 2, 0, 5);
+        SIEGE_SENSE_RANGE = b.comment("How far a siege zombie senses prey through walls (blocks).",
+                        "It deliberately ignores line of sight and pathing: breaking in and pillaring up",
+                        "only ever happen against targets a normal zombie would give up on.")
+                .defineInRange("sense_range", 24, 8, 64);
+        SIEGE_BREAK_TICKS = b.comment("Ticks to smash one block (20 = 1 second). The zombie is stationary meanwhile.")
+                .defineInRange("break_ticks", 36, 5, 600);
+        SIEGE_BREAK_COOLDOWN = b.comment("Ticks between two blocks smashed by the same zombie.")
+                .defineInRange("break_cooldown", 40, 0, 1200);
+        SIEGE_BREAK_RADIUS = b.comment("How far a siege zombie looks for a breakable block (blocks).")
+                .defineInRange("break_radius", 4, 2, 8);
+        SIEGE_BUILD_FROM_TIER = b.comment("Evolution tier that unlocks pillaring up and bridging gaps.")
+                .defineInRange("build_from_tier", 3, 0, 5);
+        SIEGE_BUILD_COOLDOWN = b.comment("Ticks between two placed blocks.")
+                .defineInRange("build_cooldown", 12, 4, 200);
+        SIEGE_BRIDGE_ENABLED = b.comment("Let them bridge horizontal gaps as well as pillar straight up.",
+                        "Turn off to keep them climbing only.")
+                .define("bridge_enabled", true);
+        SIEGE_BUILD_BLOCK = b.comment("Block id they place. Defaults to the mod's own corpse soil:",
+                        "hardness 0.5, so a player can punch their ramp down in a second.")
+                .define("build_block", "apocalypse_zombies:corpse_soil");
+        b.pop();
+
+        b.comment("Bomber zombies: bloated suicide units that only turn up once the apocalypse is well underway.")
+                .push("bomber");
+        BOMBER_FROM_EVOLUTION_LEVEL = b.comment("Global evolution level needed before bombers appear at all.")
+                .defineInRange("from_evolution_level", 2, 0, 10);
+        BOMBER_BLOOD_MOON_CHANCE = b.comment("Chance per blood moon spawn that the unit is a bomber instead.")
+                .defineInRange("blood_moon_chance", 0.18D, 0.0D, 1.0D);
+        BOMBER_HORDE_CHANCE = b.comment("Chance per horde wave mob that it is a bomber instead.")
+                .defineInRange("horde_chance", 0.08D, 0.0D, 1.0D);
+        BOMBER_TRIGGER_RANGE = b.comment("Distance at which a bomber lights its fuse (blocks).")
+                .defineInRange("trigger_range", 3.2D, 1.0D, 8.0D);
+        BOMBER_EXPLOSION_RADIUS = b.comment("Explosion radius in blocks (vanilla TNT is 4).",
+                        "Its own body is destroyed but the blast does not chain other bombers.")
+                .defineInRange("explosion_radius", 3.2D, 0.5D, 8.0D);
+        BOMBER_BREAKS_BLOCKS = b.comment("Whether the blast destroys blocks. Off = damage only.")
+                .define("breaks_blocks", true);
         b.pop();
 
         b.comment("AI enhancements. Every value here is read by event/MobAiEnhanced.java.",
