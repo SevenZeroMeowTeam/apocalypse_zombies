@@ -70,6 +70,8 @@ public final class OrbitalScreenFX {
     private static final float FOV_PUNCH_DEGREES = 13.0F;
     /** FOV 冲击的总时长（指数回弹的时间常数见实现）。 */
     private static final int FOV_PUNCH_TICKS = 12;
+    /** v6.5 开火帧冲拳：装置特写开火瞬间（fireAge < 10t）追加的视野扩张度数。 */
+    private static final float FIRE_FOV_PUNCH_DEGREES = 6.0F;
     /** 演出机位的长焦压缩：镜头拉出去的同时视野收窄几度（压扁空间、强调尺度）。 */
     private static final float CINEMATIC_FOV_DEGREES = 5.0F;
     /** 白闪/色晕/泛光/FOV 在多少格内全强度，多少格外消失。 */
@@ -983,6 +985,19 @@ public final class OrbitalScreenFX {
         }
         if (!OrbitalStrikeClientState.isActive()) {
             return;
+        }
+        // —— v6.5 装置电影：开火帧冲拳（机位 M3 的白爆帧同步推一下视野；
+        //    演出机位开着时跟 weight 走，否则退回按玩家距离衰减）
+        double fireAge = OrbitalStrikeClientState.elapsed() - OrbitalStrikeClientState.lockTicks();
+        if (fireAge >= 0.0D && fireAge < 10.0D) {
+            float gate = weight;
+            if (gate <= 0.001F) {
+                gate = distanceFalloff(minecraft);
+            }
+            if (gate > 0.0F) {
+                float decay = (float) (1.0D - fireAge / 10.0D);
+                event.setFOV(event.getFOV() + FIRE_FOV_PUNCH_DEGREES * gate * decay * decay);
+            }
         }
         long impactAge = OrbitalStrikeClientState.impactAge();
         if (impactAge < 0 || impactAge >= FOV_PUNCH_TICKS) {

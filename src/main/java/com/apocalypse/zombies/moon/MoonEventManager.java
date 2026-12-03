@@ -5,6 +5,7 @@ import com.apocalypse.zombies.client.ClientMoonState;
 import com.apocalypse.zombies.horde.HordeManager;
 import com.apocalypse.zombies.network.MoonSyncPacket;
 import com.apocalypse.zombies.network.NetworkHandler;
+import com.apocalypse.zombies.registry.ModEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
@@ -154,8 +155,9 @@ public final class MoonEventManager {
                 if (!level.isEmptyBlock(pos) || !level.isEmptyBlock(pos.above()) || level.isEmptyBlock(pos.below())) {
                     continue;
                 }
-                net.minecraft.world.entity.monster.Zombie zombie =
-                        net.minecraft.world.entity.EntityType.ZOMBIE.create(level);
+                // 血月是攻城单位的主场：按进化等级掺入爆破者与攻城僵尸，剩下的仍是普通僵尸
+                // （普通僵尸靠进化系统的倍率自然变凶）。
+                net.minecraft.world.entity.monster.Zombie zombie = createBloodMoonMob(level, random, pos);
                 if (zombie == null) {
                     continue;
                 }
@@ -165,6 +167,26 @@ public final class MoonEventManager {
                 level.addFreshEntity(zombie);
             }
         }
+    }
+
+    /** 血月一波里刷出来的那一只：爆破者 > 攻城僵尸 > 普通僵尸，按配置概率与进化等级决定。 */
+    private static net.minecraft.world.entity.monster.Zombie createBloodMoonMob(
+            ServerLevel level, RandomSource random, net.minecraft.core.BlockPos pos) {
+        int evolution = getEvolutionLevel(level);
+        if (evolution >= Config.BOMBER_FROM_EVOLUTION_LEVEL.get()
+                && random.nextDouble() < Config.BOMBER_BLOOD_MOON_CHANCE.get()) {
+            net.minecraft.world.entity.monster.Zombie bomber = ModEntities.BOMBER.get().create(level);
+            if (bomber != null) {
+                return bomber;
+            }
+        }
+        if (random.nextDouble() < Config.SIEGE_BLOOD_MOON_SHARE.get()) {
+            net.minecraft.world.entity.monster.Zombie siege = ModEntities.SIEGE_ZOMBIE.get().create(level);
+            if (siege != null) {
+                return siege;
+            }
+        }
+        return net.minecraft.world.entity.EntityType.ZOMBIE.create(level);
     }
 
     /** Rolls the night's moon using the configured weights; whatever is left is an ordinary night. */

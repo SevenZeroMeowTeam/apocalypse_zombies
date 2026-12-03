@@ -60,7 +60,7 @@ LANG_KEYS = [
     'skyfall.strike.busy',
 ]
 
-EXPECTED_CONFIGS = 235
+EXPECTED_CONFIGS = 254   # 6.6.0 还账：6.5.0 攻城僵尸给 Config.java 加了 19 条没更新基线（235→254）
 FAILS = []
 
 

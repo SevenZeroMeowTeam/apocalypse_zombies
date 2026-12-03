@@ -119,6 +119,16 @@ public final class ModItems {
             ITEMS.register("horde_overlord_spawn_egg", () -> new ForgeSpawnEggItem(
                     ModEntities.OVERLORD, 0xD8D2C0, 0x7A1220, new Item.Properties()));
 
+    /** 攻城僵尸：腐绿皮肤 + 铁锈色护具。 */
+    public static final RegistryObject<Item> SIEGE_ZOMBIE_SPAWN_EGG =
+            ITEMS.register("siege_zombie_spawn_egg", () -> new ForgeSpawnEggItem(
+                    ModEntities.SIEGE_ZOMBIE, 0x4A5B3A, 0x8C6A3F, new Item.Properties()));
+
+    /** 爆破者：脓绿的肚皮 + 引信灯的红点。 */
+    public static final RegistryObject<Item> BOMBER_SPAWN_EGG =
+            ITEMS.register("bomber_zombie_spawn_egg", () -> new ForgeSpawnEggItem(
+                    ModEntities.BOMBER, 0x6B7A2E, 0xC0392B, new Item.Properties()));
+
     /** 猫耳娘：粉发 + 蓝白裙。 */
     public static final RegistryObject<Item> CAT_GIRL_SPAWN_EGG =
             ITEMS.register("cat_girl_spawn_egg", () -> new ForgeSpawnEggItem(
@@ -155,6 +165,17 @@ public final class ModItems {
     public static final RegistryObject<Item> SKYFALL_TERMINAL =
             ITEMS.register("skyfall_terminal",
                     () -> new BlockItem(ModBlocks.SKYFALL_TERMINAL.get(), new Item.Properties()));
+
+    /**
+     * 尸壤块的物品形态：攻城僵尸搭桥用的那种土块。
+     *
+     * <p>给了物品形态是为了两件事：创造模式能拿到、玩家拆下来能捡回来（掉落表见
+     * {@code data/apocalypse_zombies/loot_tables/blocks/corpse_soil.json}）。
+     * 建造模式默认不往任何页塞它 —— 它是机制产物，不是建材。</p>
+     */
+    public static final RegistryObject<Item> CORPSE_SOIL =
+            ITEMS.register("corpse_soil",
+                    () -> new BlockItem(ModBlocks.CORPSE_SOIL.get(), new Item.Properties()));
 
     /**
      * 六枚协议核心：右键终端安装，解锁对应弹种（一次性消耗）。
@@ -314,6 +335,12 @@ public final class ModItems {
             event.accept(SOLDIER_SPAWN_EGG);
             event.accept(OVERLORD_SPAWN_EGG);
             event.accept(CAT_GIRL_SPAWN_EGG);
+            event.accept(SIEGE_ZOMBIE_SPAWN_EGG);
+            event.accept(BOMBER_SPAWN_EGG);
+        }
+        if (event.getTabKey() == CreativeModeTabs.BUILDING_BLOCKS) {
+            // 尸壤块：机制方块，放在建筑页最后，玩家拆下来也能自己铺
+            event.accept(CORPSE_SOIL);
         }
         if (event.getTabKey() == CreativeModeTabs.INGREDIENTS) {
             event.accept(LOVE_COIN);
