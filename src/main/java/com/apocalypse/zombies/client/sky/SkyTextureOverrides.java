@@ -46,6 +46,15 @@ import java.util.concurrent.Executor;
  * register(this)} 不会把它冲成原版 {@link SimpleTexture}。资源重载后再 apply 一次兜底。</p>
  *
  * <p>关掉 {@code sky.texture_override} 立刻退回资源栈（原版 / 程序员艺术包 / 用户包）。</p>
+ *
+ * <p><b>6.6.0 平滑云模式</b>（{@code sky.smooth_clouds}，默认开）：原版云渲染器把
+ * clouds.png 每格纹素变成 12×12×4 的方块单元格 —— 这是「方块云」观感的根源，贴图
+ * 换成照片也救不回来。该模式下原版云槽位装一张<b>全透明</b>贴图（原版照常跑流水线，
+ * 但每个片元 alpha&lt;0.1 全部 discard，一个单元格都画不出来），云海改由
+ * {@link SmoothClouds} 画整张平滑平面（双线性 + REPEAT 采样蓬松贴图
+ * {@code clouds_fluffy.png} / 阴雨 {@code clouds_overcast.png}，工具
+ * {@code tools/env_clouds_smooth.py} 烘焙）。关掉子开关回到经典模式：
+ * 原版方块单元格渲染 + clouds.png 无缝云海（6.1.0 的样子）。</p>
  */
 @Mod.EventBusSubscriber(modid = ApocalypseZombies.MOD_ID, value = Dist.CLIENT,
         bus = Mod.EventBusSubscriber.Bus.MOD)
@@ -67,10 +76,20 @@ public final class SkyTextureOverrides {
     private static final ResourceLocation OURS_SUN = modEnv("sun.png");
     private static final ResourceLocation OURS_MOON = modEnv("moon_phases.png");
     private static final ResourceLocation OURS_CLOUDS = modEnv("clouds.png");
+    /** 平滑云海的两张贴图路径 —— SmoothClouds（同包）REPEAT 采样用，包内可见。 */
+    static final ResourceLocation OURS_FLUFFY = modEnv("clouds_fluffy.png");
+    static final ResourceLocation OURS_OVERCAST = modEnv("clouds_overcast.png");
     private static final ResourceLocation OURS_RAIN = modEnv("rain.png");
     private static final ResourceLocation OURS_SNOW = modEnv("snow.png");
 
     private static boolean applied;
+    /** 平滑云模式是否在生效（原版云槽位 = 全透明；云海平面由 SmoothClouds 画）。 */
+    private static boolean smoothMode;
+    /** 原版云槽位的全透明贴图：原版 buildClouds 照常建网格，但每个片元 alpha<0.1 全部 discard。 */
+    private static DynamicTexture blankClouds;
+    /** 云海平面贴图（双线性 + REPEAT），懒加载一次，F3+T 时 reset 不掉像素与过滤。 */
+    private static DynamicTexture fluffyTexture;
+    private static DynamicTexture overcastTexture;
 
     private SkyTextureOverrides() {
     }
@@ -127,15 +146,17 @@ public final class SkyTextureOverrides {
             if (want) {
                 bindOurs(textures, VANILLA_SUN, OURS_SUN, false);
                 bindOurs(textures, VANILLA_MOON, OURS_MOON, false);
-                bindOurs(textures, VANILLA_CLOUDS, OURS_CLOUDS, true);
                 bindOurs(textures, VANILLA_RAIN, OURS_RAIN, false);
                 bindOurs(textures, VANILLA_SNOW, OURS_SNOW, false);
+                smoothMode = ClientConfig.SKY_SMOOTH_CLOUDS.get();
+                bindClouds(textures, smoothMode);
                 if (!applied) {
                     ApocalypseZombies.LOGGER.info(
                             "[天空贴图] 已把写实太阳/月面/云层/雨雪装进原版 environment 槽位（不受 vanilla / programmer_art 资源包顺序影响）");
                 }
                 applied = true;
             } else if (applied) {
+                smoothMode = false;
                 restore(textures, VANILLA_SUN);
                 restore(textures, VANILLA_MOON);
                 restore(textures, VANILLA_CLOUDS);
@@ -147,6 +168,68 @@ public final class SkyTextureOverrides {
         } catch (Exception e) {
             ApocalypseZombies.LOGGER.warn("[天空贴图] 应用失败，槽位保持现状。", e);
         }
+    }
+
+    /** 平滑云是否在生效（SmoothClouds 用它决定要不要画云海平面）。 */
+    public static boolean smoothCloudsActive() {
+        return applied && smoothMode;
+    }
+
+    /**
+     * 云槽位按模式装贴图：
+     * <ul>
+     *   <li><b>平滑模式</b>：原版槽位装全透明贴图（原版渲染器一个单元格都画不出来），
+     *       同时把蓬松/阴雨两张云海贴图注册到本模组命名空间给 {@link SmoothClouds} 采样；</li>
+     *   <li><b>经典模式</b>：原版槽位装 clouds.png 无缝云海（6.1.0 的样子，仍是方块单元格渲染）。</li>
+     * </ul>
+     * 用「实例身份」判断是否需要重装 —— F3+T 时 TextureManager.reset 保留同一实例，
+     * 而切换 smooth_clouds 时实例不同，必须真的换。
+     */
+    private static void bindClouds(TextureManager textures, boolean smooth) throws IOException {
+        if (smooth) {
+            bindInstance(textures, VANILLA_CLOUDS, blankClouds());
+            bindInstance(textures, OURS_FLUFFY, fluffyTexture());
+            bindInstance(textures, OURS_OVERCAST, overcastTexture());
+        } else {
+            bindOurs(textures, VANILLA_CLOUDS, OURS_CLOUDS, true);
+        }
+    }
+
+    private static void bindInstance(TextureManager textures, ResourceLocation slot,
+                                     AbstractTexture expected) {
+        if (textures.getTexture(slot, null) == expected) {
+            return;
+        }
+        textures.register(slot, expected);
+    }
+
+    /** 全透明贴图（懒加载）：alpha 全 0，原版云片元全部 discard，视觉上等于没有云。 */
+    private static AbstractTexture blankClouds() {
+        if (blankClouds == null) {
+            blankClouds = new DynamicTexture(16, 16, true);   // true = 清零：alpha 全 0 全透明
+        }
+        return blankClouds;
+    }
+
+    private static AbstractTexture fluffyTexture() throws IOException {
+        if (fluffyTexture == null) {
+            fluffyTexture = loadPlaneTexture(OURS_FLUFFY);
+        }
+        return fluffyTexture;
+    }
+
+    private static AbstractTexture overcastTexture() throws IOException {
+        if (overcastTexture == null) {
+            overcastTexture = loadPlaneTexture(OURS_OVERCAST);
+        }
+        return overcastTexture;
+    }
+
+    /** 云海平面贴图：双线性（blur）+ REPEAT（不 clamp）—— 平滑感的全部来源。 */
+    private static DynamicTexture loadPlaneTexture(ResourceLocation location) throws IOException {
+        DynamicTexture texture = new DynamicTexture(readPng(location));
+        texture.setFilter(true, false);
+        return texture;
     }
 
     /**

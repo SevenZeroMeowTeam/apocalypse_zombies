@@ -50,6 +50,14 @@ public final class ClientConfig {
      * 关掉 = 退回资源栈（原版、程序员艺术包、用户资源包按 options.txt 顺序生效）。
      */
     public static final ForgeConfigSpec.BooleanValue SKY_TEXTURE_OVERRIDE;
+    /**
+     * 平滑蓬松云：云不再走原版「每格纹素 = 12×12×4 方块单元格」的渲染路径
+     * （那是方块感的根源，贴图再蓬松也会被格子化），改由 SmoothClouds 用原版
+     * clouds shader 画整张平滑云海平面（双线性采样，云形来自蓬松贴图），雨天
+     * 叠一层更低的阴雨云毯。原版云槽位此时装一张全透明贴图（一个单元格都画不出）。
+     * 关掉 = 原版方块云渲染 + clouds.png 无缝云海贴图（6.1.0 的样子）。
+     */
+    public static final ForgeConfigSpec.BooleanValue SKY_SMOOTH_CLOUDS;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -102,6 +110,14 @@ public final class ClientConfig {
                         "above mod_resources in the resource stack on this instance.",
                         "False = fall back to the resource stack (vanilla discs). Needs realistic_sky_effects.")
                 .define("texture_override", true);
+        SKY_SMOOTH_CLOUDS = builder
+                .comment("Fluffy smooth clouds: replace vanilla's per-texel blocky cloud cells",
+                        "(each texture pixel becomes a 12x12x4 slab - that IS the blocky look) with a",
+                        "smooth scrolling cloud-sea plane rendered by SmoothClouds using vanilla's own",
+                        "clouds shader (bilinear sampling, volume shading baked in the texture). While",
+                        "raining, a second denser overcast deck fades in below. Needs texture_override.",
+                        "False = vanilla blocky cloud rendering with the clouds.png seamless texture.")
+                .define("smooth_clouds", true);
         builder.pop();
         SPEC = builder.build();
     }
