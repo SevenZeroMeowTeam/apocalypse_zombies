@@ -11,8 +11,8 @@ import net.minecraftforge.network.simple.SimpleChannel;
  */
 public final class NetworkHandler {
 
-    /** v4.0 P3：新增相位/取消包，协议号从 1 升到 2（新旧客户端不允许混连）。 */
-    private static final String PROTOCOL = "2";
+    /** v4.0 P3：新增相位/取消包，协议号从 1 升到 2；v6.7.0 新增爆炸观感包，升到 3（新旧客户端不允许混连）。 */
+    private static final String PROTOCOL = "3";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(ApocalypseZombies.MOD_ID, "main"),
@@ -47,5 +47,8 @@ public final class NetworkHandler {
                 StrikePhasePacket::encode, StrikePhasePacket::decode, StrikePhasePacket::handle);
         CHANNEL.registerMessage(id++, StrikeCancelPacket.class,
                 StrikeCancelPacket::encode, StrikeCancelPacket::decode, StrikeCancelPacket::handle);
+        // v6.7.0：爆炸观感广播（爆心/半径/被毁方块快照）
+        CHANNEL.registerMessage(id++, ExplosionFxPacket.class,
+                ExplosionFxPacket::encode, ExplosionFxPacket::decode, ExplosionFxPacket::handle);
     }
 }

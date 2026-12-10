@@ -90,6 +90,10 @@ public class ApocalypseZombies {
         com.apocalypse.zombies.compat.RecipeUnlockCompat.register();
         MinecraftForge.EVENT_BUS.addListener(this::onRegisterCommands);
 
+        // v6.7.0 实时观感增强（光照 / 爆炸 / 纹理）：这三个客户端系统都挂
+        // @Mod.EventBusSubscriber(value = Dist.CLIENT)，Forge 在模组扫描阶段就注册好了，
+        // 这里不需要（也不允许）在公共构造器里显式触碰客户端类 —— 与 ClientEvents 同一条规矩。
+
         NetworkHandler.register();
         // 轨道打击的服务器侧 tick 循环（CommonEvents 那条已够承担其它玩家/世界事件；这里另起一个类）
         com.apocalypse.zombies.event.OrbitalStrikeManager.register();

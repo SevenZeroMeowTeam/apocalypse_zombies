@@ -187,6 +187,8 @@ public final class ClientEvents {
         OrbitalAftermath.reset();
         // 轮盘是本地状态：世界没了还挂着的话，回到主菜单会留一圈弹种名，而且鼠标还是释放状态。
         AmmoWheel.dismiss(Minecraft.getInstance());
+        // v6.7.0：进行中的爆炸观感（冲击波/焦痕）同样不能跨世界。
+        com.apocalypse.zombies.client.explosion.ExplosionEffects.Manager.reset();
     }
 
     @SubscribeEvent
@@ -243,6 +245,9 @@ public final class ClientEvents {
         // 落地余晖：弹坑上方的电青余烬（纯客户端粒子，飘 25 s）。要排在下面那些提前 return 之前 ——
         // 手里换成别的物品时，余烬也该继续飘。
         OrbitalAftermath.tick(minecraft);
+
+        // v6.7.0：增强爆炸效果 tick
+        com.apocalypse.zombies.client.explosion.ExplosionEffects.Manager.tick();
 
         // Local-only: the zoom and the raised pose ease in over the gun's aim time, so this runs every tick.
         GunAimState.tick(minecraft);
@@ -340,6 +345,9 @@ public final class ClientEvents {
         // 先摆「见证机位」，震动叠在它上面 —— 落地那一下的抖是打在远景上的。
         OrbitalCinematic.apply(event, Minecraft.getInstance());
         OrbitalScreenFX.shakeCamera(event, Minecraft.getInstance());
+        // v6.7.0：常规爆炸（TNT/苦力怕/爆破者）的短促镜头震动，同样叠在最上层。
+        com.apocalypse.zombies.client.explosion.ExplosionEffects.applyCameraShake(
+                event, Minecraft.getInstance());
     }
 
     /**

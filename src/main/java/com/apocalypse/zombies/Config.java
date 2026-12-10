@@ -620,6 +620,19 @@ public final class Config {
     /** 快速充能：用哪个物品（默认红石块）。 */
     public static final ForgeConfigSpec.ConfigValue<String> TERMINAL_QUICK_CHARGE_ITEM;
 
+    // ---- 实时光照系统（v6.7.0）----
+    public static final ForgeConfigSpec.BooleanValue ENABLE_REALISTIC_LIGHTING;
+    public static final ForgeConfigSpec.BooleanValue ENABLE_LIGHT_POLLUTION;
+    public static final ForgeConfigSpec.BooleanValue ENHANCE_LIGHT_CONTRAST;
+
+    // ---- 增强爆炸效果（v6.7.0）----
+    public static final ForgeConfigSpec.BooleanValue ENABLE_ENHANCED_EXPLOSIONS;
+    public static final ForgeConfigSpec.BooleanValue ENABLE_ENHANCED_PARTICLES;
+
+    // ---- 纹理增强系统（v6.7.0）----
+    public static final ForgeConfigSpec.BooleanValue ENABLE_TEXTURE_FILTERING;
+    public static final ForgeConfigSpec.BooleanValue ENABLE_ANISOTROPIC_FILTERING;
+
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
 
@@ -1490,6 +1503,36 @@ public final class Config {
         TERMINAL_QUICK_CHARGE_ITEM = b.comment("[v4.0 P3] Item id used for quick charge (default: redstone block).",
                         "Example: \"minecraft:redstone_block\", \"minecraft:amethyst_shard\".")
                 .define("quick_charge_item", "minecraft:redstone_block");
+        b.pop();
+
+        // v6.7.0：实时光照 / 增强爆炸 / 纹理增强（见类尾段同名注释）。
+        b.comment("Realistic presentation (v6.7.0): lighting, explosions, textures. Client-visible,",
+                        "server-authoritative toggles: the server decides, clients just render.")
+                .push("realistic_fx");
+        ENABLE_REALISTIC_LIGHTING = b.comment("Master switch for the lighting enhancements (light pollution tint,",
+                        "light sampling). False = nothing below in lighting applies.")
+                .define("lighting_enabled", true);
+        ENABLE_LIGHT_POLLUTION = b.comment("Light pollution: at night, artificial light around you (torches,",
+                        "bases) bleeds a faint warm haze into the fog and sky, the way a lit town",
+                        "glows over dark countryside. Sampled from block light above the player,",
+                        "fades in with night and out with dawn. Purely visual.")
+                .define("light_pollution", true);
+        ENHANCE_LIGHT_CONTRAST = b.comment("Slightly widen the day/night brightness curve so lit areas and",
+                        "shadows read further apart. Only affects the mod's own ambient grading")
+                .define("enhance_contrast", true);
+        ENABLE_ENHANCED_EXPLOSIONS = b.comment("Enhanced explosions: an expanding shockwave ring, a bright",
+                        "centre flash and camera shake for every explosion (TNT, creepers,",
+                        "bomber zombies). The destruction itself stays vanilla.")
+                .define("enhanced_explosions", true);
+        ENABLE_ENHANCED_PARTICLES = b.comment("Explosion debris: smoke, flames and block-chip particles from",
+                        "the blocks the blast actually destroyed. Needs enhanced_explosions.")
+                .define("explosion_particles", true);
+        ENABLE_TEXTURE_FILTERING = b.comment("Bilinear filtering on the mod's generated textures (scorch marks)",
+                        "instead of nearest-neighbour. Vanilla textures are untouched.")
+                .define("texture_filtering", true);
+        ENABLE_ANISOTROPIC_FILTERING = b.comment("Placeholder: reserved for per-texture anisotropic filtering of",
+                        "mod-generated textures. Currently a no-op (vanilla does not expose it).")
+                .define("anisotropic_filtering", false);
         b.pop();
 
         SPEC = b.build();
