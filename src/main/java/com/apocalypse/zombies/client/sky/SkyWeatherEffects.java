@@ -6,6 +6,7 @@ import com.apocalypse.zombies.client.ClientMoonState;
 import com.apocalypse.zombies.moon.MoonEvent;
 import com.apocalypse.zombies.orbit.OrbitDimension;
 import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.shaders.FogShape;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
@@ -22,6 +23,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.material.FogType;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.client.event.ViewportEvent;
@@ -49,12 +51,18 @@ import org.joml.Matrix4f;
  * quad（临时换正交投影，做法与 {@code ClientEvents#renderSkyWash} 一致），只存在于关卡渲染阶段，
  * GUI/聊天栏在它之后由各自的投影重新绘制，永远不会被染色。</p>
  *
- * <p><b>天气雾效</b>：挂 {@code ViewportEvent.RenderFog}（往里收雾距；1.20.1 的 Forge 补丁
- * 会无条件采用事件值，该事件也不可 cancel）与 {@code ViewportEvent.ComputeFogColor}（调雾色）：
+ * <p><b>天气雾效</b>：挂 {@code ViewportEvent.RenderFog}（往里收雾距；该事件<b>必须 cancel</b>
+ * 才会回写雾参数 —— Forge 的 onFogRender 只在 post 返回 true 时应用新值）与
+ * {@code ViewportEvent.ComputeFogColor}（调雾色）：
  * 雨天雾更浓更暗、雪天雾偏白，强度随 {@code level.getRainLevel(partialTick)} 平滑过渡，
  * 雷暴（{@code getThunderLevel}）再加深一层。注意 {@code ClientEvents} 里另有一个
  * {@code onComputeFogColor}（月亮事件/黑雨染色）—— 两个监听者都会被调用，各自按
  * lerp 叠加，互不覆盖。</p>
+ *
+ * <p><b>清澈水体</b>（{@code sky.clear_water}）：原版水下雾距固定 96 格（再乘水下视力、
+ * 近水群系 ×0.85，且夹在渲染距离内），隔着水看河床/对岸一片糊。该开关把水下雾距抬到
+ * 96 格起再翻倍（{@code FogType.WATER} 分支，夹在有效渲染距离内）并强制圆柱形雾，
+ * 同时天气雾（雾距收缩与雾色压暗）不再作用在水下 —— 河里下雨也不变浑。</p>
  *
  * <p><b>维度边界</b>：只在「自然天空」维度生效 —— {@code level.dimensionType().natural()}
  * 为 true 且不是 {@link OrbitDimension#LEVEL}（轨道维度有自己的 OrbitSkyShader /
@@ -62,8 +70,8 @@ import org.joml.Matrix4f;
  *
  * <p><b>开关</b>：全部走 {@link ClientConfig}（CLIENT spec，默认全开）：
  * {@code sky.realistic_sky_effects} 总开关 + {@code sky.sky_glow_halos} /
- * {@code sky.weather_fog_enhance}。性能上渲染路径零分配（Tesselator 共享 builder，
- * 事件里只做标量运算与状态切换）。</p>
+ * {@code sky.weather_fog_enhance} / {@code sky.clear_water}。性能上渲染路径零分配
+ * （Tesselator 共享 builder，事件里只做标量运算与状态切换）。</p>
  */
 @Mod.EventBusSubscriber(modid = ApocalypseZombies.MOD_ID, value = Dist.CLIENT,
         bus = Mod.EventBusSubscriber.Bus.FORGE)
@@ -119,6 +127,11 @@ public final class SkyWeatherEffects {
     private static final float MOON_HALO_ALPHA = 0.34F;
     /** 雨雪对辉光的压制比例：rainLevel=1（暴雨/暴雪）时辉光只剩 15%。 */
     private static final float HALO_RAIN_DIM = 0.85F;
+
+    /** 水下雾距倍数（clear_water）：原版水下 96 格太近，翻倍后河床与对岸轮廓可读。 */
+    private static final float CLEAR_WATER_SCALE = 2.0F;
+    /** 水下雾距下限（格）：原版会被水下视力压到 24，抬回 96 再翻倍。 */
+    private static final float CLEAR_WATER_MIN = 96.0F;
 
     private SkyWeatherEffects() {
     }
@@ -340,11 +353,29 @@ public final class SkyWeatherEffects {
 
     // ------------------------------------------------------------------ 天气雾效
 
-    /** 雾距增强：雨/雪把雾往里收（雪收得少些），雷暴再压一层；下限 0.4 保证暴雨里还能看清身位。 */
+    /**
+     * 雾距增强：雨/雪把雾往里收（雪收得少些），雷暴再压一层；下限 0.4 保证暴雨里还能看清身位。
+     * 水下单独处理（clear_water）：雾距外推、圆柱形，且天气雾不作用在水下。
+     * {@code RenderFog} 只有 {@code cancel} 之后新值才生效（Forge 的 onFogRender 只在 post 返回
+     * true 时回写雾参数）。
+     */
     @SubscribeEvent
     public static void onRenderFog(ViewportEvent.RenderFog event) {
         ClientLevel level = Minecraft.getInstance().level;
-        if (level == null || !inVanillaSkyDimension(level) || !weatherFogEnabled()) {
+        if (level == null || !inVanillaSkyDimension(level)) {
+            return;
+        }
+        if (event.getType() == FogType.WATER && clearWaterEnabled()) {
+            float renderDistance = Minecraft.getInstance().options.getEffectiveRenderDistance() * 16.0F;
+            float far = Math.min(
+                    Math.max(event.getFarPlaneDistance(), CLEAR_WATER_MIN) * CLEAR_WATER_SCALE,
+                    renderDistance);
+            event.setFarPlaneDistance(far);
+            event.setFogShape(FogShape.CYLINDER);   // 水下水平方向均匀，去掉球形雾的近处暗角
+            event.setCanceled(true);
+            return;                                 // 水下不吃天气雾（雨势不再压水下能见度）
+        }
+        if (!weatherFogEnabled()) {
             return;
         }
         float rain = level.getRainLevel((float) event.getPartialTick());
@@ -355,6 +386,7 @@ public final class SkyWeatherEffects {
         float thunder = level.getThunderLevel((float) event.getPartialTick());
         float dense = (snow ? 0.28F : 0.40F) * rain + 0.12F * thunder;
         event.scaleFarPlaneDistance(Mth.clamp(1.0F - dense, 0.40F, 1.0F));
+        event.setCanceled(true);
     }
 
     /**
@@ -365,6 +397,10 @@ public final class SkyWeatherEffects {
     public static void onComputeFogColor(ViewportEvent.ComputeFogColor event) {
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null || !inVanillaSkyDimension(level) || !weatherFogEnabled()) {
+            return;
+        }
+        // 水下保持原版水体雾色（生物群系自己的水色），不被雨雾压暗 —— 河水才透亮。
+        if (clearWaterEnabled() && event.getCamera().getFluidInCamera() == FogType.WATER) {
             return;
         }
         float rain = level.getRainLevel((float) event.getPartialTick());
@@ -414,6 +450,11 @@ public final class SkyWeatherEffects {
     /** 天气雾效开关：总开关 + 子开关（辉光走自己的 SKY_GLOW_HALOS）。 */
     private static boolean weatherFogEnabled() {
         return ClientConfig.REALISTIC_SKY_EFFECTS.get() && ClientConfig.WEATHER_FOG_ENHANCE.get();
+    }
+
+    /** 清澈水体开关：总开关 + 子开关。 */
+    private static boolean clearWaterEnabled() {
+        return ClientConfig.REALISTIC_SKY_EFFECTS.get() && ClientConfig.SKY_CLEAR_WATER.get();
     }
 
     /** 相机所在生物群系此刻的降水形态（getPrecipitationAt 已含温度/高度判定：冷=雪）。 */

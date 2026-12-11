@@ -41,15 +41,25 @@ import org.joml.Matrix4f;
  *
  * <p><b>挂在哪个阶段：</b>{@code RenderLevelStageEvent.Stage.AFTER_PARTICLES} —— 1.20.1
  * 的 {@code LevelRenderer.renderLevel} 两个画质分支都在粒子之后、<b>原版 clouds 块之前</b>
- * 派发这个阶段，所以：层级与原版云一致（雨/雪在云之后画，雨丝叠在云前面）；晴天/华丽
- * 画质都不踩 {@code CLOUDS_TARGET} / {@code WEATHER_TARGET}（华丽画质下本层画在主
- * framebuffer 上，透明水体合成时盖在上面，与「隔着水看云」一致）。</p>
+ * 派发这个阶段，所以雨/雪仍在云海之后画（雨丝叠在云前），而华丽画质下该阶段仍处于
+ * {@code PARTICLES_TARGET} 里 —— 云海与粒子同层合成，不碰 {@code CLOUDS_TARGET} /
+ * {@code WEATHER_TARGET}。</p>
+ *
+ * <p><b>清掉原版 / Embeddium 的方块云：</b>只把原版云槽位换成透明贴图<b>不够</b> ——
+ * Embeddium（Sodium 系）有自己的 {@code CloudRenderer}，它重载贴图时直接读
+ * {@code ResourceManager} 里的真实 {@code clouds.png}，根本不经过 {@code TextureManager}，
+ * 于是方块云照画不误。这里改用渲染阶段本身：{@code AFTER_PARTICLES} 在
+ * {@code LevelRenderer.renderLevel} 的 {@code getCloudsType() != OFF} 判断<b>之前</b>，
+ * 把本帧的云质量临时报成 {@code OFF}，紧接着的云阶段（原版和 Embeddium 共用同一个判断）
+ * 整段跳过；{@code AFTER_WEATHER} 再按帧把用户真实设置还回去。用户自己设成 OFF 时
+ * 连云海也不画。全程只碰 {@code OptionInstance} 的运行时值，不写配置文件。</p>
  *
  * <p><b>坐标系：</b>该阶段的事件 {@code PoseStack} = 相机<b>旋转</b>（无平移），GL applied
- * modelview 为恒等 —— 与 {@code SkyWeatherEffects#renderHalo} 同一套写法：
- * {@code pushPose} 后 {@code translate(-camX, 0, -camZ)}，顶点直接给世界坐标（XZ）与
- * 绝对云高（Y）。UV 在 double 里把「世界坐标 + 风」包回单个贴图周期再转 float，
- * 世界坐标大到几百万也不会丢采样精度（原版 renderClouds 的 mod-2048 同理）。</p>
+ * modelview 为恒等 —— 与 {@code SkyWeatherEffects#renderHalo} 同一套写法：顶点用
+ * <b>相机相对</b>坐标（XZ 是本地偏移，±{@link #PLANE_EXTENT}，Y 是绝对云高），矩阵把
+ * 相机旋转烘进顶点，平面始终围着相机；UV 取「相机 + 本地偏移 + 风」的世界坐标，
+ * 每帧只减一个整数贴图周期（{@link #drawLayer}），云形因此钉在世界里，且跨周期边界的
+ * quad 不会像逐顶点取模那样被拉成一整条贴图。</p>
  *
  * <p><b>shader 与雾：</b>用原版云同一个 {@code position_tex_color_normal}（自带
  * FogStart/FogEnd/FogColor + fragment 里的 {@code linear_fog}）—— 云海地平线自动融进
@@ -69,9 +79,9 @@ import org.joml.Matrix4f;
  *
  * <p><b>开关与边界：</b>{@code sky.realistic_sky_effects} + {@code sky.texture_override} +
  * {@code sky.smooth_clouds} 三开关齐备且 SkyTextureOverrides 平滑模式已生效才画；
- * 视频设置里云质量 = OFF 时尊重用户不画；维度门槛同 SkyWeatherEffects
- * （{@code natural()} 且非轨道维度）。性能上每帧重建约 2×625 个 quad（约 5000 顶点），
- * Tesselator 共享 builder，零分配路径。</p>
+ * 视频设置里云质量 = OFF 时尊重用户不画（此时也不会临时改云设置）；维度门槛同
+ * SkyWeatherEffects（{@code natural()} 且非轨道维度）。性能上每帧重建约 2×576 个 quad
+ * （约 4600 顶点），Tesselator 共享 builder，零分配路径。</p>
  */
 @Mod.EventBusSubscriber(modid = ApocalypseZombies.MOD_ID, value = Dist.CLIENT,
         bus = Mod.EventBusSubscriber.Bus.FORGE)
@@ -99,11 +109,18 @@ public final class SmoothClouds {
     /** 阴雨层相对主层的额外压暗（叠在 getCloudColor 的雨势压暗之上，云毯更重）。 */
     private static final float OVERCAST_DIM = 0.88F;
 
+    /** 本帧临时改成 OFF 之前的真实云质量；非 null = AFTER_WEATHER 必须还回去。 */
+    private static CloudStatus suppressedClouds;
+
     private SmoothClouds() {
     }
 
     @SubscribeEvent
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_WEATHER) {
+            restoreClouds();
+            return;
+        }
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
             return;
         }
@@ -118,15 +135,34 @@ public final class SmoothClouds {
                 || !SkyTextureOverrides.smoothCloudsActive()) {
             return;
         }
-        // 尊重用户视频设置：云质量 = OFF 就是不要云（F3 里切 OFF 也能快速对照原版）。
-        if (minecraft.options.getCloudsType() == CloudStatus.OFF) {
-            return;
-        }
         float cloudHeight = level.effects().getCloudHeight();
         if (Float.isNaN(cloudHeight)) {
             return;    // 无云维度的兜底（natural 维度之外已在 inVanillaSkyDimension 排除）
         }
+        // 尊重用户视频设置：云质量 = OFF 就是不要云（F3 里切 OFF 也能快速对照原版）。
+        CloudStatus actual = minecraft.options.getCloudsType();
+        if (suppressedClouds == null) {
+            if (actual == CloudStatus.OFF) {
+                return;
+            }
+            suppressedClouds = actual;
+        } else if (actual != CloudStatus.OFF) {
+            // 上一帧没等到 AFTER_WEATHER（异常路径留下的 OFF），以当前真实值为准。
+            suppressedClouds = actual;
+        }
+        // 紧随其后的云阶段只认原版那个 OFF 判断 —— 原版方块云与 Embeddium 的自绘云一起让路，
+        // 本类画的云海是这段时间里唯一的云。
+        minecraft.options.cloudStatus().set(CloudStatus.OFF);
         render(event.getPoseStack(), level, event.getCamera(), cloudHeight, event.getPartialTick());
+    }
+
+    /** 云阶段结束后把用户真实云设置还回去（每帧调用，没压制过就什么都不做）。 */
+    private static void restoreClouds() {
+        if (suppressedClouds == null) {
+            return;
+        }
+        Minecraft.getInstance().options.cloudStatus().set(suppressedClouds);
+        suppressedClouds = null;
     }
 
     private static void render(PoseStack pose, ClientLevel level, Camera camera,
@@ -140,8 +176,7 @@ public final class SmoothClouds {
         float alphaFluffy = BASE_ALPHA * (1.0F - rain);    // 雨越大晴天层越淡
         float alphaOvercast = BASE_ALPHA * rain;           // 阴雨云毯随雨势淡入
 
-        pose.pushPose();
-        pose.translate(-cam.x, 0.0D, -cam.z);              // 顶点用世界坐标（Y 直接给云高）
+        pose.pushPose();                                   // 顶点是相机相对坐标，矩阵只带旋转
         Matrix4f matrix = pose.last().pose();
 
         // 进出场状态沿用 renderHalo 的写法；混合与原版云同一组（vanilla renderClouds 同款）。
@@ -181,23 +216,27 @@ public final class SmoothClouds {
                                   float tile) {
         double windX = time * WIND_X * windScale;
         double windZ = time * WIND_Z * windScale;
+        // 只把「相机 + 风」对齐到整数个贴图周期，UV 保持连续（范围只有 ±几周期，
+        // float 精度绰绰有余）。逐顶点再取模会让跨周期边界的 quad 正反插值一整条贴图。
+        double baseU = Math.floor((camX + windX) / tile) * tile;
+        double baseV = Math.floor((camZ + windZ) / tile) * tile;
 
         RenderSystem.setShaderTexture(0, texture);
 
         Tesselator tesselator = Tesselator.getInstance();
         BufferBuilder buffer = tesselator.getBuilder();
         buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL);
-        int cells = (int) (PLANE_EXTENT / CELL);           // 3072/256 = 12 → ±12 格，625 quads
-        for (int gx = -cells; gx <= cells; ++gx) {
+        int cells = (int) (PLANE_EXTENT / CELL);           // 3072/256 = 12 → 24×24 = 576 quads
+        for (int gx = -cells; gx < cells; ++gx) {
             float x0 = gx * CELL;
             float x1 = x0 + CELL;
-            double u0 = wrap01(camX + x0 + windX, tile);
-            double u1 = wrap01(camX + x1 + windX, tile);
+            double u0 = (camX + x0 + windX - baseU) / tile;
+            double u1 = (camX + x1 + windX - baseU) / tile;
             for (int gz = -cells; gz < cells; ++gz) {
                 float z0 = gz * CELL;
                 float z1 = z0 + CELL;
-                double v0 = wrap01(camZ + z0 + windZ, tile);
-                double v1 = wrap01(camZ + z1 + windZ, tile);
+                double v0 = (camZ + z0 + windZ - baseV) / tile;
+                double v1 = (camZ + z1 + windZ - baseV) / tile;
                 quad(buffer, matrix, x0, x1, y, z0, z1, u0, u1, v0, v1, tint, alpha);
             }
         }
@@ -219,15 +258,6 @@ public final class SmoothClouds {
                 .color(r, g, b, alpha).normal(0.0F, 1.0F, 0.0F).endVertex();
         buffer.vertex(matrix, x0, y, z0).uv((float) u0, (float) v0)
                 .color(r, g, b, alpha).normal(0.0F, 1.0F, 0.0F).endVertex();
-    }
-
-    /**
-     * 世界坐标 + 风 → 包回单个贴图周期（double 里做，世界坐标再大也只丢不到一微秒精度），
-     * 转成 0..1 的 UV。REPEAT 采样下相邻网格的 UV 在周期边界处自然衔接。
-     */
-    private static double wrap01(double worldCoord, double tile) {
-        double wrapped = worldCoord - Math.floor(worldCoord / tile) * tile;
-        return wrapped / tile;
     }
 
     /** 只在「自然天空」维度生效（与 SkyWeatherEffects 同一套门槛：下界/末地/轨道维度不碰）。 */

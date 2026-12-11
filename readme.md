@@ -5,7 +5,7 @@ Forge 1.20.1 的末日僵尸模组。僵尸按全局等级与尸潮波次逐阶�
 
 | | |
 |---|---|
-| **当前版本** | `6.7.0` |
+| **当前版本** | `6.7.1` |
 | **Minecraft** | 1.20.1 |
 | **Forge** | 47.4.0+（开发机运行实例 47.4.27） |
 | **GeckoLib** | 4.8.4 —— **硬依赖**（`mandatory=true`），由玩家自行安装，本模组不捆绑 |
@@ -298,6 +298,26 @@ cp build/libs/apocalypse_zombies-<ver>.jar \
 ---
 
 ## 更新日志
+
+### 6.7.1 — 2026-12-11
+
+**像素云彻底清除 + 河水观感提升。**
+
+- **为什么 6.6.0 的云海下还有方块云**：Embeddium（Sodium 系）有自己的 `CloudRenderer`，重载贴图时直接读
+  `ResourceManager` 里的真实 `clouds.png`，完全绕过 `TextureManager` 的透明槽位，方块云照画不误。
+  6.7.1 改用渲染阶段本身：`AFTER_PARTICLES`（原版 `renderLevel` 的 `getCloudsType() != OFF` 判断**之前**）
+  把本帧云质量临时报成 `OFF`，紧随其后的云阶段（原版与 Embeddium 共用同一个判断）整段跳过；
+  `AFTER_WEATHER` 再按帧把用户真实设置还回去。用户自己设成 OFF 时云海也不画（且不临时改设置）。
+  全程只碰 `OptionInstance` 运行时值，不写配置、无 Mixin。
+- **云海平面修坐标**：顶点改回**相机相对**坐标（事件 `PoseStack` 只有相机旋转，`AFTER_PARTICLES` 时
+  GL modelview 是单位阵），UV 用「相机 + 风」的世界坐标锚定、每帧只减一个整数贴图周期 ——
+  云形钉在世界里，跨贴图周期边界的 quad 不再被逐顶点取模拉成一整条贴图。
+- **河水更清晰（`sky.clear_water`，默认开）**：原版水下雾距固定 96 格（再乘水下视力、近水群系 ×0.85），
+  隔着水看河床一片糊。该开关把水下雾距抬到 96 格起再翻倍（`FogType.WATER` 分支，夹在有效渲染距离内）、
+  强制圆柱形雾，并让天气雾（雾距收缩与雾色压暗）不再作用在水下 —— 下雨时河里也不变浑。
+- **顺带修复**：`ViewportEvent.RenderFog` 必须 `cancel` 后新值才生效（Forge 只在 post 返回 true 时回写雾参数），
+  旧代码只改不 cancel，天气雾距增强此前实际从未生效；现在雨天/雷暴的雾距收缩真正起作用。
+- **配置**：CLIENT `sky` 段新增 `clear_water`（默认开），受 `realistic_sky_effects` 总开关管辖。
 
 ### 6.7.0 — 2026-12-10
 
