@@ -8,9 +8,11 @@
     src/main/resources/data/apocalypse_zombies/cat_girl/recipes.json
                                           装机副本（随 mod 打包，运行时读）
 
-数据源（全部自动发现，不写死清单）：
+数据源（自动发现，不写死实例路径）：
   1. 原版      —— ForgeGradle 缓存里的 client.jar（data/minecraft/recipes/**.json）
-  2. 实机模组  —— 游戏实例 mods/ 下每个 jar 的 data/<ns>/recipes/**.json
+  2. 实机模组  —— 自动挑「装了本模组」的游戏实例 mods/（可用 --mods-dir 或环境变量
+                  APOCALYPSE_MODS_DIR 指定），每个 jar 的 data/<ns>/recipes/**.json；
+                  改成 .jar.disabled 的模组不算
   3. 本模组    —— 开发目录 src/main/resources/data/<ns>/recipes/**.json
 
 只认真正的配方文件：路径必须形如 data/<命名空间>/recipes/*.json。
@@ -26,6 +28,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 import zipfile
@@ -39,8 +42,36 @@ SUMMARY = ROOT / 'art' / 'cat_girl' / 'recipes_summary.md'
 SHIPPED = ROOT / 'src' / 'main' / 'resources' / 'data' / 'apocalypse_zombies' / 'cat_girl' / 'recipes.json'
 DEV_DATA = ROOT / 'src' / 'main' / 'resources' / 'data'
 
-CLIENT_JAR = Path('C:/Users/Administrator/.gradle/caches/forge_gradle/minecraft_repo/versions/1.20.1/client.jar')
-MODS_DIR = Path('F:/.minecraft/versions/1.20.1-Forge_47.4.26/mods')
+DEFAULT_CLIENT_JAR = (Path.home() / '.gradle/caches/forge_gradle/minecraft_repo'
+                      / 'versions/1.20.1/client.jar')
+INSTANCE_ROOTS = (Path('F:/.minecraft/versions'), Path.home() / '.minecraft/versions')
+
+
+def discover_mods_dir(explicit: str | None = None) -> Path | None:
+    """定位当前在用的游戏实例 mods/。
+
+    优先 --mods-dir，其次环境变量 APOCALYPSE_MODS_DIR，否则自动挑「mods/ 里装着本
+    模组」的最新实例。以前这里写死 47.4.26 —— 实例一换就一条模组配方都抽不到、
+    还把旧表留在盘上（与游戏脱节）；现在找不到实例直接报错，不生成半张表。
+    """
+    if explicit:
+        return Path(explicit)
+    env = os.environ.get('APOCALYPSE_MODS_DIR')
+    if env:
+        return Path(env)
+    best = None
+    for root in INSTANCE_ROOTS:
+        if not root.is_dir():
+            continue
+        for version in root.iterdir():
+            mods = version / 'mods'
+            if not mods.is_dir():
+                continue
+            has_mod = any(mods.glob('apocalypse_zombies-*.jar'))
+            key = (has_mod, mods.stat().st_mtime, str(mods))
+            if best is None or key > best[0]:
+                best = (key, mods)
+    return best[1] if best else None
 
 # data/<ns>/recipes/<任意层级>.json，且 <ns> 不能是 advancements/datapacks 这类伪命名空间
 RECIPE_RE = re.compile(r'^data/([^/]+)/recipes/(.+)\.json$')
@@ -156,7 +187,9 @@ def collect_from_dir(base: Path, source: str, out: list) -> int:
     if not base.is_dir():
         return 0
     for f in sorted(base.rglob('*.json')):
-        rel = f.relative_to(base.parent.parent.parent).as_posix()  # → data/<ns>/recipes/...
+        # base 是 .../resources/data，往上退一层才是 resources —— 这样 rel 形如
+        # data/<ns>/recipes/x.json。多退一层会把整条路径判成不匹配（本模组配方全漏）。
+        rel = f.relative_to(base.parent).as_posix()  # → data/<ns>/recipes/...
         m = RECIPE_RE.match(rel)
         if not m or m.group(1) in BAD_NS:
             continue
@@ -178,6 +211,9 @@ def build(client_jar: Path, mods_dir: Path, dev_data: Path):
     if client_jar.is_file():
         per_source['minecraft (client.jar)'] = collect_from_zip(client_jar, 'minecraft', recipes)
     for jar in sorted(mods_dir.glob('*.jar')) if mods_dir.is_dir() else []:
+        if jar.name.lower().startswith('apocalypse_zombies-'):
+            # 本模组以开发目录为准：实例里那份可能还是旧版本，先到会顶掉新配方
+            continue
         c = collect_from_zip(jar, jar.name, recipes)
         if c:
             per_source[jar.name] = c
@@ -260,11 +296,24 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument('--check', action='store_true', help='只校验盘上的表是否与当前游戏一致')
     ap.add_argument('--quiet', action='store_true')
-    ap.add_argument('--client-jar', default=str(CLIENT_JAR))
-    ap.add_argument('--mods-dir', default=str(MODS_DIR))
+    ap.add_argument('--client-jar', default=None, help='原版 client.jar（默认 ForgeGradle 缓存）')
+    ap.add_argument('--mods-dir', default=None, help='游戏实例 mods/（默认自动发现）')
     a = ap.parse_args()
 
-    payload = build(Path(a.client_jar), Path(a.mods_dir), DEV_DATA)
+    client_jar = Path(a.client_jar) if a.client_jar else DEFAULT_CLIENT_JAR
+    mods_dir = discover_mods_dir(a.mods_dir)
+    if not client_jar.is_file():
+        print('找不到原版 client.jar：%s（用 --client-jar 指定）' % client_jar, file=sys.stderr)
+        return 1
+    if mods_dir is None or not mods_dir.is_dir():
+        print('找不到游戏实例 mods/：用 --mods-dir 或环境变量 APOCALYPSE_MODS_DIR 指定',
+              file=sys.stderr)
+        return 1
+    if not a.quiet:
+        print('数据源：client.jar = %s' % client_jar)
+        print('        mods      = %s' % mods_dir)
+
+    payload = build(client_jar, mods_dir, DEV_DATA)
     text = json.dumps(payload, ensure_ascii=False, indent=1, sort_keys=False) + '\n'
 
     if a.check:

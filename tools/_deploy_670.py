@@ -12,6 +12,7 @@
 判据（任一条不过就以非 0 退出，且**不会动 mods/**）：
   1. 开发包 / clean 包存在，且包内 mods.toml 版本 == gradle.properties 的版本；
   2. `tools/check_skyfall.py` 总门禁 exit 0（资产链 / 数据 / 语言 / 配置 / 原创性 / 文档）；
+     以及 `tools/cat_girl_recipes_sync.py --check` exit 0（猫耳娘配方表 == 当前实例）；
   3. 版本四处一致：gradle.properties、根 mod.toml、readme 头表、readme 更新日志；
   4. 游戏进程必须完全退出（客户端主类 / launchTarget forgeclient 都不许在跑）；
   5. mods/ 里现有的本模组包必须是本版或上一版（3.11.0），否则拒绝覆盖；
@@ -185,6 +186,16 @@ def main():
         report(out.returncode == 0, 'check_skyfall exit 0', tail[0][:90] if tail else 'no output')
         if out.returncode != 0:
             print((out.stdout or '')[-3000:])
+
+        # 猫耳娘配方表必须与当前实例一致（整合包增删模组后忘了重同步 → 装机前报红）
+        sync = os.path.join(ROOT, 'tools', 'cat_girl_recipes_sync.py')
+        s = subprocess.run([sys.executable, sync, '--check', '--quiet'], cwd=ROOT,
+                           capture_output=True, text=True, encoding='utf-8', errors='replace')
+        stail = [ln for ln in (s.stdout or '').strip().splitlines() if ln.strip()][-1:]
+        report(s.returncode == 0, 'cat_girl_recipes_sync --check exit 0',
+               stail[0][:90] if stail else 'no output')
+        if s.returncode != 0:
+            print((s.stdout or '')[-2000:])
 
     say('\n=== 3/8 四处版本一致 ===')
     gradle_ver, root_ver, head_ver, has_log = version_consistency()
