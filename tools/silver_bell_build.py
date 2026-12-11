@@ -5,10 +5,18 @@
 在脚本里，bbmodel 一改就重跑，输出与 art/silver_bell/silver_bell.bbmodel 同步。
 
 转换约定（与 GeckoLib 4.8.4 / Bedrock geometry 1.12 对齐）：
+  * **坐标镜像**：.bbmodel 存的是 Blockbench 内部空间（Java 向），Bedrock 是它的
+    X 镜像 —— 与 Blockbench 自带 Bedrock 导出完全一致：
+    bone/cube 的 pivot.x、cube.origin.x（= -to.x）取反；骨骼与方块旋转只反 X/Y、
+    保留 Z；动画旋转 x/y 取反、position 只反 x、scale 不变；方块 up/down 面 UV
+    翻转（uv 挪到对角、size 取负）。漏掉任何一条都会出现「模型左右镜像 / 动画
+    关节反向」。
   * 组（groups）→ 骨骼（bones），outliner 的嵌套 → parent；group.origin → pivot，
     group.rotation → 骨骼 rotation。根组就叫 root，GeckoLib 没有保留名冲突。
   * 元素（elements）→ cubes：from → origin，to-from → size；
     element.rotation + element.origin → cube.rotation + cube.pivot。
+    非方块元素（Blockbench 5.0 的 mesh，如「连续脸颊」）在 Bedrock 1.12 几何里
+    没有对应表示，Blockbench 官方 Bedrock 导出同样直接丢弃 —— 这里保持一致并打印警告。
   * 逐面 UV：bbmodel 的绝对像素矩形 [u1,v1,u2,v2] → uv=[u1,v1],
     uv_size=[u2-u1, v2-v1]。矩形反向（u1>u2 / v1>v2）原样保留为负 uv_size，
     这正是 Bedrock 的镜像写法，GeckoLib 的 GeoQuad 支持负尺寸。
@@ -51,6 +59,16 @@ def fnum(v):
     return 0.0 if v == 0 else v
 
 
+def bedrock_pivot(origin):
+    """Blockbench 内部坐标 → Bedrock：pivot.x 镜像取反，Y/Z 不变。"""
+    return [fnum(-float(origin[0])), fnum(origin[1]), fnum(origin[2])]
+
+
+def bedrock_rotation(rotation):
+    """Blockbench 内部旋转 → Bedrock：只反 X/Y，Z 保留。"""
+    return [fnum(-float(rotation[0])), fnum(-float(rotation[1])), fnum(rotation[2])]
+
+
 def time_key(t):
     s = f"{round(float(t), 3):.3f}".rstrip("0").rstrip(".")
     return s if s else "0"
@@ -83,6 +101,7 @@ def build_geo(model):
             by_bone.setdefault(parent[uuid], []).append(uuid)
 
     bones = []
+    skipped = []
     for kind, uuid in order:
         if kind != "group":
             continue
@@ -90,15 +109,22 @@ def build_geo(model):
         bone = {"name": group["name"]}
         if parent[uuid] is not None:
             bone["parent"] = groups[parent[uuid]]["name"]
-        bone["pivot"] = [fnum(v) for v in group["origin"]]
+        bone["pivot"] = bedrock_pivot(group["origin"])
         if any(abs(v) > 1e-6 for v in group["rotation"]):
-            bone["rotation"] = [fnum(v) for v in group["rotation"]]
+            bone["rotation"] = bedrock_rotation(group["rotation"])
         cubes = []
         for euuid in by_bone.get(uuid, []):
             element = elements[euuid]
+            if element.get("type", "cube") != "cube":
+                skipped.append(element["name"])
+                continue
+            fx, fy, fz = (float(v) for v in element["from"])
+            tx, ty, tz = (float(v) for v in element["to"])
+            size = [fnum(tx - fx), fnum(ty - fy), fnum(tz - fz)]
             cube = {
-                "origin": [fnum(v) for v in element["from"]],
-                "size": [fnum(b - a) for a, b in zip(element["from"], element["to"])],
+                # Bedrock 的 cube 原点是最小角；X 镜像后最小角变成 -to.x。
+                "origin": [fnum(-(fx + size[0])), fnum(fy), fnum(fz)],
+                "size": size,
                 "uv": {},
             }
             for face in FACES:
@@ -106,18 +132,27 @@ def build_geo(model):
                 if not data:
                     continue
                 u1, v1, u2, v2 = data["uv"]
-                cube["uv"][face] = {
-                    "uv": [fnum(u1), fnum(v1)],
-                    "uv_size": [fnum(u2 - u1), fnum(v2 - v1)],
-                }
+                u1, v1, u2, v2 = float(u1), float(v1), float(u2), float(v2)
+                if face in ("up", "down"):
+                    # Bedrock 的上下两面 UV 方向与 Blockbench 内部相反。
+                    uv = [fnum(u2), fnum(v2)]
+                    uv_size = [fnum(u1 - u2), fnum(v1 - v2)]
+                else:
+                    uv = [fnum(u1), fnum(v1)]
+                    uv_size = [fnum(u2 - u1), fnum(v2 - v1)]
+                cube["uv"][face] = {"uv": uv, "uv_size": uv_size}
             rotation = element.get("rotation")
             if rotation and any(abs(v) > 1e-6 for v in rotation):
-                cube["rotation"] = [fnum(v) for v in rotation]
-                cube["pivot"] = [fnum(v) for v in element.get("origin", [0, 0, 0])]
+                cube["rotation"] = bedrock_rotation(rotation)
+                cube["pivot"] = bedrock_pivot(element.get("origin", [0, 0, 0]))
             cubes.append(cube)
         if cubes:
             bone["cubes"] = cubes
         bones.append(bone)
+
+    if skipped:
+        print(f"警告：跳过 {len(skipped)} 个非方块元素（Bedrock 1.12 几何不支持）："
+              + '、'.join(skipped))
 
     return {
         "format_version": "1.12.0",
@@ -156,9 +191,16 @@ def build_animations(model):
                 points = keyframe["data_points"]
                 assert all(("x", "y", "z") == tuple(sorted(p)) for p in points), \
                     f"{name}/{group['name']}：数据点不是 x/y/z"
-                vector = [fnum(points[0][axis]) for axis in ("x", "y", "z")]
+                x, y, z = (float(points[0][axis]) for axis in ("x", "y", "z"))
+                channel = keyframe["channel"]
+                if channel == "position":
+                    vector = [fnum(-x), fnum(y), fnum(z)]
+                elif channel == "rotation":
+                    vector = [fnum(-x), fnum(-y), fnum(z)]
+                else:
+                    vector = [fnum(x), fnum(y), fnum(z)]
                 easing = "step" if keyframe.get("interpolation") == "step" else "catmullrom"
-                channels.setdefault(keyframe["channel"], {})[time_key(time)] = {
+                channels.setdefault(channel, {})[time_key(time)] = {
                     "vector": vector,
                     "easing": easing,
                 }
