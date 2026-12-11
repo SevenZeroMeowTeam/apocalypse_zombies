@@ -211,5 +211,8 @@
   "sky.ambient_light_grade": "全帧环境光分级",
   "sky.ambient_light_grade.tooltip": "极低透明度的全屏色偏：日出黄昏偏暖、夜晚偏冷蓝、血月偏红。不会给 GUI 染色。",
   "hud.apocalypse_zombies.fell_count": "会砍倒 %s 格",
-  "hud.apocalypse_zombies.fell_count_capped": "会砍倒 %s 格（已到上限）"
+  "hud.apocalypse_zombies.fell_count_capped": "会砍倒 %s 格（已到上限）",
+  "entity.apocalypse_zombies.silver_bell": "银铃",
+  "item.apocalypse_zombies.silver_bell_spawn_egg": "银铃刷怪蛋",
+  "silver_bell.gift.cooling": "银铃还在准备补给，%s 秒后再来。"
 }

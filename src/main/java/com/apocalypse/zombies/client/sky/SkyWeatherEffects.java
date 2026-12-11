@@ -62,7 +62,10 @@ import org.joml.Matrix4f;
  * <p><b>清澈水体</b>（{@code sky.clear_water}）：原版水下雾距固定 96 格（再乘水下视力、
  * 近水群系 ×0.85，且夹在渲染距离内），隔着水看河床/对岸一片糊。该开关把水下雾距抬到
  * 96 格起再翻倍（{@code FogType.WATER} 分支，夹在有效渲染距离内）并强制圆柱形雾，
- * 同时天气雾（雾距收缩与雾色压暗）不再作用在水下 —— 河里下雨也不变浑。</p>
+ * 同时天气雾（雾距收缩与雾色压暗）不再作用在水下 —— 河里下雨也不变浑。
+ * 6.9.0 起同一个开关还接管水路面的 tint alpha（压到 0.70，见
+ * {@link ClearWaterSurface}）；水面上的日月波光与掠射反光是独立开关
+ * {@code sky.water_reflections}（见 {@link WaterSurfaceGlint}）。</p>
  *
  * <p><b>维度边界</b>：只在「自然天空」维度生效 —— {@code level.dimensionType().natural()}
  * 为 true 且不是 {@link OrbitDimension#LEVEL}（轨道维度有自己的 OrbitSkyShader /

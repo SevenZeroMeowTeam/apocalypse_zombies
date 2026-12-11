@@ -211,5 +211,8 @@
   "sky.ambient_light_grade": "Ambient light grade",
   "sky.ambient_light_grade.tooltip": "A very low-alpha full-frame colour grade: warm at dawn and dusk, cold blue at night, red during a blood moon. Never tints the GUI.",
   "hud.apocalypse_zombies.fell_count": "Felling: %s blocks",
-  "hud.apocalypse_zombies.fell_count_capped": "Felling: %s blocks (at cap)"
+  "hud.apocalypse_zombies.fell_count_capped": "Felling: %s blocks (at cap)",
+  "entity.apocalypse_zombies.silver_bell": "Silver Bell",
+  "item.apocalypse_zombies.silver_bell_spawn_egg": "Silver Bell Spawn Egg",
+  "silver_bell.gift.cooling": "Silver Bell is still preparing supplies - come back in %s seconds."
 }

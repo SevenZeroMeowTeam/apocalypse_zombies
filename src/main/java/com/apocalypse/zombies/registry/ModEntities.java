@@ -28,6 +28,7 @@ import com.apocalypse.zombies.entity.CrusherZombie;
 import com.apocalypse.zombies.entity.MarksmanSkeleton;
 import com.apocalypse.zombies.entity.ScreamerZombie;
 import com.apocalypse.zombies.entity.SiegeZombie;
+import com.apocalypse.zombies.entity.SilverBellEntity;
 import com.apocalypse.zombies.entity.SoldierZombie;
 import com.apocalypse.zombies.entity.GiantArrow;
 import com.apocalypse.zombies.entity.HordeOverlord;
@@ -163,6 +164,20 @@ public final class ModEntities {
                     .sized(0.6F, 1.95F)
                     .clientTrackingRange(12)
                     .build("cat_girl"));
+
+    /**
+     * 银铃：中立的女仆型帮手，不参与刷怪表，拿刷怪蛋或指令投放。
+     *
+     * <p>命中盒 0.7 × 2.15 对齐模型（34.57u ≈ 2.16 格）；同样放在 CREATURE 组，
+     * 不占敌对生物的刷怪配额。追踪距离 12 与猫耳娘一致 —— 她会在视野内主动清怪，
+     * 稍远一点也能看见动作。</p>
+     */
+    public static final RegistryObject<EntityType<SilverBellEntity>> SILVER_BELL =
+            ENTITY_TYPES.register("silver_bell", () -> EntityType.Builder
+                    .<SilverBellEntity>of(SilverBellEntity::new, MobCategory.CREATURE)
+                    .sized(0.7F, 2.15F)
+                    .clientTrackingRange(12)
+                    .build("silver_bell"));
 
     public static final RegistryObject<EntityType<AcidProjectile>> ACID_PROJECTILE =
             ENTITY_TYPES.register("acid_projectile", () -> EntityType.Builder
@@ -305,5 +320,6 @@ public final class ModEntities {
         event.put(BOMBER.get(), BomberZombie.createAttributes().build());
         event.put(OVERLORD.get(), HordeOverlord.createAttributes().build());
         event.put(CAT_GIRL.get(), CatGirlEntity.createAttributes().build());
+        event.put(SILVER_BELL.get(), SilverBellEntity.createAttributes().build());
     }
 }

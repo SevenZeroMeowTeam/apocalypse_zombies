@@ -134,6 +134,11 @@ public final class ModItems {
             ITEMS.register("cat_girl_spawn_egg", () -> new ForgeSpawnEggItem(
                     ModEntities.CAT_GIRL, 0xE8C8C8, 0x8FB0DC, new Item.Properties()));
 
+    /** 银铃：银白女仆装 + 深蓝发带。 */
+    public static final RegistryObject<Item> SILVER_BELL_SPAWN_EGG =
+            ITEMS.register("silver_bell_spawn_egg", () -> new ForgeSpawnEggItem(
+                    ModEntities.SILVER_BELL, 0xE4EAF2, 0x33436B, new Item.Properties()));
+
     /**
      * 爱心币：猫耳娘交易系统的通货。
      *
@@ -335,6 +340,7 @@ public final class ModItems {
             event.accept(SOLDIER_SPAWN_EGG);
             event.accept(OVERLORD_SPAWN_EGG);
             event.accept(CAT_GIRL_SPAWN_EGG);
+            event.accept(SILVER_BELL_SPAWN_EGG);
             event.accept(SIEGE_ZOMBIE_SPAWN_EGG);
             event.accept(BOMBER_SPAWN_EGG);
         }

@@ -13,6 +13,7 @@ import com.apocalypse.zombies.registry.ModMenus;
 import com.apocalypse.zombies.registry.ModParticles;
 import com.apocalypse.zombies.client.renderer.OverlordGeoRenderer;
 import com.apocalypse.zombies.client.renderer.SiegeZombieGeoRenderer;
+import com.apocalypse.zombies.client.renderer.SilverBellGeoRenderer;
 import com.apocalypse.zombies.client.renderer.SoldierGeoRenderer;
 import com.apocalypse.zombies.client.renderer.CharmedZombieRenderer;
 import com.apocalypse.zombies.client.renderer.CorroderRenderer;
@@ -90,6 +91,15 @@ public final class ClientModBusEvents {
                 ModMenus.CAT_GIRL_TRADE.get(), CatGirlTradeScreen::new));
     }
 
+    /**
+     * 水面透明度：换掉 Forge 水 FluidType 的私有 client extensions（只改 tint alpha）。
+     * 必须在注册表冻结之后再动 —— {@code FMLClientSetupEvent} 正好在这个时点。
+     */
+    @SubscribeEvent
+    public static void onClientSetupWaterSurface(net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent event) {
+        event.enqueueWork(com.apocalypse.zombies.client.sky.ClearWaterSurface::install);
+    }
+
     @SubscribeEvent
     public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(ModEntities.SCREAMER.get(), ScreamerRenderer::new);
@@ -111,6 +121,8 @@ public final class ClientModBusEvents {
         event.registerEntityRenderer(ModEntities.CHARMED.get(), CharmedZombieRenderer::new);
         // 猫耳娘：骨骼模型 + 手持物品层（她手里的东西是玩家给的真实物品，见渲染器注释）
         event.registerEntityRenderer(ModEntities.CAT_GIRL.get(), CatGirlGeoRenderer::new);
+        // 银铃：中立帮手，纯骨骼模型（镐/锤/洒水壶都由动画控制显隐）
+        event.registerEntityRenderer(ModEntities.SILVER_BELL.get(), SilverBellGeoRenderer::new);
         // 酸液直接借原版投掷物的渲染：一个飞出去的小球，材质疑似物品贴图
         event.registerEntityRenderer(ModEntities.ACID_PROJECTILE.get(),
                 context -> new ThrownItemRenderer<AcidProjectile>(context, 1.0F, true));

@@ -24,7 +24,11 @@ import net.minecraftforge.fml.config.ModConfig;
  * v6.2 在同一段里加了植被色调（{@link com.apocalypse.zombies.client.VegetationTintEvents}）
  * 与全帧光照分级；v6.3.1 加 {@code texture_override}（写实日月云雨雪强行装进原版槽位，
  * 见 {@link com.apocalypse.zombies.client.sky.SkyTextureOverrides}）；6.6.0 加
- * {@code smooth_clouds}；6.7.1 加 {@code clear_water}（水下雾距外推，河水更清晰）。
+ * {@code smooth_clouds}；6.7.1 加 {@code clear_water}（水下雾距外推，河水更清晰）；
+ * 6.9.0 给 {@code clear_water} 补上水面透明度（见
+ * {@link com.apocalypse.zombies.client.sky.ClearWaterSurface}）并新增
+ * {@code water_reflections}（日月波光与天空掠射反光，见
+ * {@link com.apocalypse.zombies.client.sky.WaterSurfaceGlint}）。
  * 渲染逻辑见
  * {@link com.apocalypse.zombies.client.sky.SkyWeatherEffects}。游戏内配置界面
  * （ApocalypseConfigScreen）只遍历 COMMON 的 {@code Config.values()}，本 spec 的项
@@ -62,9 +66,16 @@ public final class ClientConfig {
     public static final ForgeConfigSpec.BooleanValue SKY_SMOOTH_CLOUDS;
     /**
      * 清澈水体：把水下视线的雾距从原版 96 格拉到两倍（并夹在有效渲染距离内），
-     * 河水/湖水在水面下的空间感更清楚；天气雾效不再作用在水下。
+     * 河水/湖水在水面下的空间感更清楚；天气雾效不再作用在水下。6.9.0 起同时把
+     * 水面 tint alpha 降到 0.70（原版贴图 0.706 ⇒ 最终约 0.49 的不透明度），
+     * 水面像一层薄玻璃，浅水区不再是蓝墙。
      */
     public static final ForgeConfigSpec.BooleanValue SKY_CLEAR_WATER;
+    /**
+     * 水面反光：在自然水面上叠加太阳/月亮的波光与掠射天空反光（自绘加性层，
+     * 不替换原版水贴图）。昼夜方位、雨势、距离都会影响亮度。
+     */
+    public static final ForgeConfigSpec.BooleanValue SKY_WATER_REFLECTIONS;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -128,9 +139,18 @@ public final class ClientConfig {
         SKY_CLEAR_WATER = builder
                 .comment("Clearer water: push the underwater fog out to twice vanilla's 96 blocks",
                         "(clamped to the effective render distance, cylindrical fog shape), so rivers",
-                        "and lakes read clearly below the surface. Weather fog no longer tightens",
-                        "the fog while the camera is underwater. Needs realistic_sky_effects.")
+                        "and lakes read clearly below the surface. Also scales the water tint alpha",
+                        "to 0.70 (vanilla texture alpha is 0.706, so the surface drops to roughly",
+                        "49% opacity: rivers and lakes read like thin glass). Weather fog no longer",
+                        "tightens the fog while the camera is underwater. Needs realistic_sky_effects.")
                 .define("clear_water", true);
+        SKY_WATER_REFLECTIONS = builder
+                .comment("Water reflections: an additive client-side layer on natural water surfaces",
+                        "- a grazing-angle sky sheen plus sun/moon glitter that follows the reflected",
+                        "light path across the water. Vanilla's water texture is not replaced; the",
+                        "layer is masked to water surfaces via depth and fades out with rain, thunder",
+                        "and distance. Natural-sky dimensions only. Needs realistic_sky_effects.")
+                .define("water_reflections", true);
         builder.pop();
         SPEC = builder.build();
     }
