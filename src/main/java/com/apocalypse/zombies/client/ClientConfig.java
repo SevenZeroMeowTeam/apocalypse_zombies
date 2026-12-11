@@ -23,7 +23,9 @@ import net.minecraftforge.fml.config.ModConfig;
  * <p>v6.1 新增 {@code sky} 段：轻量天空/天气增强（总开关 + 太阳/月亮辉光 + 天气雾效），
  * v6.2 在同一段里加了植被色调（{@link com.apocalypse.zombies.client.VegetationTintEvents}）
  * 与全帧光照分级；v6.3.1 加 {@code texture_override}（写实日月云雨雪强行装进原版槽位，
- * 见 {@link com.apocalypse.zombies.client.sky.SkyTextureOverrides}）。渲染逻辑见
+ * 见 {@link com.apocalypse.zombies.client.sky.SkyTextureOverrides}）；6.6.0 加
+ * {@code smooth_clouds}；6.7.1 加 {@code clear_water}（水下雾距外推，河水更清晰）。
+ * 渲染逻辑见
  * {@link com.apocalypse.zombies.client.sky.SkyWeatherEffects}。游戏内配置界面
  * （ApocalypseConfigScreen）只遍历 COMMON 的 {@code Config.values()}，本 spec 的项
  * （和 films 一样）通过 {@code config/apocalypse_zombies-client.toml} 编辑。</p>
@@ -58,6 +60,11 @@ public final class ClientConfig {
      * 关掉 = 原版方块云渲染 + clouds.png 无缝云海贴图（6.1.0 的样子）。
      */
     public static final ForgeConfigSpec.BooleanValue SKY_SMOOTH_CLOUDS;
+    /**
+     * 清澈水体：把水下视线的雾距从原版 96 格拉到两倍（并夹在有效渲染距离内），
+     * 河水/湖水在水面下的空间感更清楚；天气雾效不再作用在水下。
+     */
+    public static final ForgeConfigSpec.BooleanValue SKY_CLEAR_WATER;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -118,6 +125,12 @@ public final class ClientConfig {
                         "raining, a second denser overcast deck fades in below. Needs texture_override.",
                         "False = vanilla blocky cloud rendering with the clouds.png seamless texture.")
                 .define("smooth_clouds", true);
+        SKY_CLEAR_WATER = builder
+                .comment("Clearer water: push the underwater fog out to twice vanilla's 96 blocks",
+                        "(clamped to the effective render distance, cylindrical fog shape), so rivers",
+                        "and lakes read clearly below the surface. Weather fog no longer tightens",
+                        "the fog while the camera is underwater. Needs realistic_sky_effects.")
+                .define("clear_water", true);
         builder.pop();
         SPEC = builder.build();
     }

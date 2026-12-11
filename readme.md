@@ -5,7 +5,7 @@ Forge 1.20.1 的末日僵尸模组。僵尸按全局等级与尸潮波次逐阶�
 
 | | |
 |---|---|
-| **当前版本** | `6.6.0` |
+| **当前版本** | `6.7.1` |
 | **Minecraft** | 1.20.1 |
 | **Forge** | 47.4.0+（开发机运行实例 47.4.27） |
 | **GeckoLib** | 4.8.4 —— **硬依赖**（`mandatory=true`），由玩家自行安装，本模组不捆绑 |
@@ -298,6 +298,57 @@ cp build/libs/apocalypse_zombies-<ver>.jar \
 ---
 
 ## 更新日志
+
+### 6.7.1 — 2026-12-11
+
+**像素云彻底清除 + 河水观感提升。**
+
+- **为什么 6.6.0 的云海下还有方块云**：Embeddium（Sodium 系）有自己的 `CloudRenderer`，重载贴图时直接读
+  `ResourceManager` 里的真实 `clouds.png`，完全绕过 `TextureManager` 的透明槽位，方块云照画不误。
+  6.7.1 改用渲染阶段本身：`AFTER_PARTICLES`（原版 `renderLevel` 的 `getCloudsType() != OFF` 判断**之前**）
+  把本帧云质量临时报成 `OFF`，紧随其后的云阶段（原版与 Embeddium 共用同一个判断）整段跳过；
+  `AFTER_WEATHER` 再按帧把用户真实设置还回去。用户自己设成 OFF 时云海也不画（且不临时改设置）。
+  全程只碰 `OptionInstance` 运行时值，不写配置、无 Mixin。
+- **云海平面修坐标**：顶点改回**相机相对**坐标（事件 `PoseStack` 只有相机旋转，`AFTER_PARTICLES` 时
+  GL modelview 是单位阵），UV 用「相机 + 风」的世界坐标锚定、每帧只减一个整数贴图周期 ——
+  云形钉在世界里，跨贴图周期边界的 quad 不再被逐顶点取模拉成一整条贴图。
+- **河水更清晰（`sky.clear_water`，默认开）**：原版水下雾距固定 96 格（再乘水下视力、近水群系 ×0.85），
+  隔着水看河床一片糊。该开关把水下雾距抬到 96 格起再翻倍（`FogType.WATER` 分支，夹在有效渲染距离内）、
+  强制圆柱形雾，并让天气雾（雾距收缩与雾色压暗）不再作用在水下 —— 下雨时河里也不变浑。
+- **顺带修复**：`ViewportEvent.RenderFog` 必须 `cancel` 后新值才生效（Forge 只在 post 返回 true 时回写雾参数），
+  旧代码只改不 cancel，天气雾距增强此前实际从未生效；现在雨天/雷暴的雾距收缩真正起作用。
+- **配置**：CLIENT `sky` 段新增 `clear_water`（默认开），受 `realistic_sky_effects` 总开关管辖。
+
+### 6.7.0 — 2026-12-10
+
+**实时观感增强：光污染 / 增强爆炸观感 / 程序化贴图三件套。** 破坏与光照的「观感层」——
+不改原版爆炸的破坏逻辑，只把「炸过之后」的画面做实。
+
+- **光污染（`client/lighting/LightingSystem`）**：夜里一片灯火通明的基地会把低空照亮。
+  每 10 tick 采样玩家周围 7 个高度点的方块光照（头顶 4~10 格 = 「这片区域亮着」而不是
+  「你在屋里」），按夜色权重折算强度，在 `ComputeFogColor` 把雾色向钨丝灯暖黄偏移；
+  旷野恒为 0，与月相雾色各自 lerp 互不覆写。
+- **增强爆炸观感（`client/explosion/ExplosionEffects` + 服务端 `ExplosionFxEvents`）**：
+  冲击波环（白→橙→暗红，18 tick 推出消散）、中心闪光公告板（相机朝向辉光贴图）、
+  弹坑焦痕贴花（8×8 网格逐顶点跟 heightmap 贴坑底，10 秒淡出——固定高度的贴花会
+  悬空或埋土）、镜头震动（距离衰减 + 8 tick 消散，与轨道打击震动叠加）和碎屑粒子
+  （按被毁方块**原贴图**喷屑：砖墙炸出来飞砖屑，不是一律灰烟）。
+  `ExplosionEvent` 只在服务端触发且 Detonate 时方块已清空 → 服务端在 Start 快照爆心
+  ±8³ 待炸方块状态、Detonate 时把实际被毁方块（≤24 条均摊抽样）经新 S2C 包
+  `ExplosionFxPacket` 广播；半径从被毁方块包络盒推算——**不反射 `Explosion.radius`**，
+  生产环境跑 SRG 名，同一行反射代码两边只能活一边。
+- **程序化贴图（`client/texture/TextureEnhancer`）**：运行期 NativeImage 逐像素生成
+  辉光（白热核心→暖橙→透明，透明度平方衰减）与焦痕（炭底噪点 + 中心余烬 + 边缘降
+  透明）两张动态贴图，`TextureManager` 惰性注册（第一次渲染才生成上传，必然在渲染
+  线程）。`DynamicTexture.getPixels()` 返回的是 NativeImage 而非 ByteBuffer，
+  `setPixelRGBA` 吃 **ABGR** 打包——与常见的 ARGB 相反。
+- **配置**：新增 COMMON `realistic_fx` 段（lighting_enabled / light_pollution /
+  enhance_contrast / enhanced_explosions / explosion_particles / texture_filtering /
+  anisotropic_filtering 占位，共 7 项），随现有配置界面自动列出。
+- **网络协议号 2 → 3**：新增爆炸观感 S2C 包，新旧客户端不允许混连（严格拒绝防止
+  解码崩溃）；实例里客户端与服务端要一起换包。
+
+---
 
 ### 6.6.0 — 2026-12-03
 
