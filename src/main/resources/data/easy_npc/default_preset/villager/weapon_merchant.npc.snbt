@@ -76,6 +76,25 @@
           xp:8
         },{
           buy:{
+            Count:24b,id:"minecraft:emerald"
+          },
+          buyB:{
+            Count:-1b,id:"minecraft:air"
+          },
+          demand:0,
+          maxUses:12,
+          priceMultiplier:1.0f,
+          rewardExp:1b,
+          sell:{
+            Count:1b,id:"apocalypse_zombies:ump45",tag:{
+              Ammo:25
+            }
+          },
+          specialPrice:0,
+          uses:0,
+          xp:12
+        },{
+          buy:{
             Count:20b,id:"minecraft:emerald"
           },
           buyB:{
@@ -131,6 +150,25 @@
           specialPrice:0,
           uses:0,
           xp:12
+        },{
+          buy:{
+            Count:34b,id:"minecraft:emerald"
+          },
+          buyB:{
+            Count:-1b,id:"minecraft:air"
+          },
+          demand:0,
+          maxUses:12,
+          priceMultiplier:1.0f,
+          rewardExp:1b,
+          sell:{
+            Count:1b,id:"apocalypse_zombies:kar98k",tag:{
+              Ammo:5
+            }
+          },
+          specialPrice:0,
+          uses:0,
+          xp:14
         },{
           buy:{
             Count:36b,id:"minecraft:emerald"

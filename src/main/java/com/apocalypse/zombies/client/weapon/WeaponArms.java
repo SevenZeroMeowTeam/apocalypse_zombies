@@ -5,19 +5,23 @@ import java.util.Locale;
 import com.apocalypse.zombies.client.model.Colt1878GeoModel;
 import com.apocalypse.zombies.client.model.CrossbowGeoModel;
 import com.apocalypse.zombies.client.model.M1GarandGeoModel;
+import com.apocalypse.zombies.client.model.Kar98kGeoModel;
 import com.apocalypse.zombies.client.model.MosinNagantGeoModel;
 import com.apocalypse.zombies.client.model.Rsc1917GeoModel;
 import com.apocalypse.zombies.client.model.S686GeoModel;
+import com.apocalypse.zombies.client.model.Ump45GeoModel;
 import com.apocalypse.zombies.client.model.UziGeoModel;
 import com.apocalypse.zombies.client.model.Win94GeoModel;
 import com.apocalypse.zombies.item.AWMItem;
 import com.apocalypse.zombies.item.Colt1878Item;
 import com.apocalypse.zombies.item.CrossbowItem;
 import com.apocalypse.zombies.item.GunItem;
+import com.apocalypse.zombies.item.Kar98kItem;
 import com.apocalypse.zombies.item.M1GarandItem;
 import com.apocalypse.zombies.item.MosinNagantItem;
 import com.apocalypse.zombies.item.Rsc1917Item;
 import com.apocalypse.zombies.item.S686Item;
+import com.apocalypse.zombies.item.Ump45Item;
 import com.apocalypse.zombies.item.UziItem;
 import com.apocalypse.zombies.item.Win94Item;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -188,6 +192,28 @@ public final class WeaponArms {
     }
 
     /**
+     * Kar98k：与莫辛同一套分工 —— 右手握托颈并随枪机骨链走（+95° 上抬、后拉 1.45u、抛壳），
+     * 换弹时先下到腰侧取桥夹、再压入固定弹仓；左手始终托住前托，随换弹小幅下沉。
+     */
+    public static void renderKar98k(Minecraft mc, PoseStack pose, MultiBufferSource buffer, int light,
+                                    String action, float progress) {
+        render(mc, pose, buffer, light, Kar98kGeoModel.frame,
+                Kar98kGeoModel.rightHand(action, progress, new float[3]),
+                Kar98kGeoModel.leftHand(action, progress, new float[3]));
+    }
+
+    /**
+     * UMP45：沿用 Uzi 的分工（右手不离开握把，左手卸匣、插匣、拉机柄），但弹匣在护圈前方，
+     * 左手要先向前够到弹匣，再落到 5.4u 的下坠行程上。
+     */
+    public static void renderUmp45(Minecraft mc, PoseStack pose, MultiBufferSource buffer, int light,
+                                   String action, float progress) {
+        render(mc, pose, buffer, light, Ump45GeoModel.frame,
+                Ump45GeoModel.rightHand(action, progress, new float[3]),
+                Ump45GeoModel.leftHand(action, progress, new float[3]));
+    }
+
+    /**
      * 现代复合狩猎弩: the <b>left</b> hand does the work — it takes the string at the limb tips and straps it
      * back onto the latch over the {@code draw} clip, and over {@code reload_tactical} it goes to the side
      * quiver, lifts a bolt and lays it in the channel. The <b>right</b> hand stays on the pistol grip and
@@ -274,10 +300,14 @@ public final class WeaponArms {
             renderM1Garand(mc, pose, buffer, light, action, progress);
         } else if (stack.getItem() instanceof Win94Item) {
             renderWin94(mc, pose, buffer, light, action, progress);
+        } else if (stack.getItem() instanceof Kar98kItem) {
+            renderKar98k(mc, pose, buffer, light, action, progress);
         } else if (stack.getItem() instanceof MosinNagantItem) {
             renderMosinNagant(mc, pose, buffer, light, action, progress);
         } else if (stack.getItem() instanceof AWMItem) {
             renderAwp(mc, pose, buffer, light, action, progress);
+        } else if (stack.getItem() instanceof Ump45Item) {
+            renderUmp45(mc, pose, buffer, light, action, progress);
         } else if (stack.getItem() instanceof UziItem) {
             renderUzi(mc, pose, buffer, light, action, progress);
         } else if (stack.getItem() instanceof Colt1878Item) {
@@ -294,8 +324,10 @@ public final class WeaponArms {
         CrossbowGeoModel.frame.invalidate();
         M1GarandGeoModel.frame.invalidate();
         Rsc1917GeoModel.frame.invalidate();
+        Kar98kGeoModel.frame.invalidate();
         MosinNagantGeoModel.frame.invalidate();
         AWMGeoModel.frame.invalidate();
+        Ump45GeoModel.frame.invalidate();
         UziGeoModel.frame.invalidate();
         S686GeoModel.frame.invalidate();
         Colt1878GeoModel.frame.invalidate();

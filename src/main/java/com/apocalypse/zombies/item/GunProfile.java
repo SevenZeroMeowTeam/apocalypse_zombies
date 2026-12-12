@@ -64,6 +64,14 @@ public record GunProfile(
             ModItems.MOSIN_NAGANT.get(), 8.5F, 40.0D, 3.5F, 40, 60, 3.5F,
             "mosin_nagant_bullet", ModSounds.AWM_SHOOT_3P, ModSounds.AWM_RECHAMBER_END);
 
+    public static final GunProfile KAR98K = new GunProfile(
+            ModItems.KAR98K.get(), 9.5F, 45.0D, 3.0F, 45, 60, 3.8F,
+            "kar98k_bullet", ModSounds.AWM_SHOOT_3P, ModSounds.AWM_RECHAMBER_END);
+
+    public static final GunProfile UMP45 = new GunProfile(
+            ModItems.UMP45.get(), 5.25F, 28.0D, 4.5F, 10, 45, 3.2F,
+            "ump45_bullet", ModSounds.UZI_SHOOT, ModSounds.AWM_RELOAD_END);
+
     public static final GunProfile GARAND = new GunProfile(
             ModItems.M1_GARAND.get(), 7.5F, 36.0D, 4.5F, 25, 45, 3.5F,
             "m1_garand_bullet", ModSounds.AWM_SHOOT_3P, ModSounds.AMMO_CLIP_POP);
@@ -83,6 +91,12 @@ public record GunProfile(
         }
         if (held == MOSIN.item) {
             return MOSIN;
+        }
+        if (held == KAR98K.item) {
+            return KAR98K;
+        }
+        if (held == UMP45.item) {
+            return UMP45;
         }
         if (held == GARAND.item) {
             return GARAND;
@@ -104,11 +118,17 @@ public record GunProfile(
         if (roll < 0.45F) {
             return CROSSBOW;
         }
-        if (roll < 0.80F) {
+        if (roll < 0.66F) {
             return MOSIN;
         }
-        if (roll < 0.95F) {
+        if (roll < 0.78F) {
+            return KAR98K;
+        }
+        if (roll < 0.90F) {
             return GARAND;
+        }
+        if (roll < 0.97F) {
+            return UMP45;
         }
         return AWM;
     }

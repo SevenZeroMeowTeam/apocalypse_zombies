@@ -3,12 +3,14 @@ package com.apocalypse.zombies.registry;
 import com.apocalypse.zombies.ApocalypseZombies;
 import com.apocalypse.zombies.item.AWMItem;
 import com.apocalypse.zombies.item.CrossbowItem;
+import com.apocalypse.zombies.item.Kar98kItem;
 import com.apocalypse.zombies.item.M1GarandItem;
 import com.apocalypse.zombies.item.MosinNagantItem;
 import com.apocalypse.zombies.item.OrbitalStrikeRemoteItem;
 import com.apocalypse.zombies.item.Rsc1917Item;
 import com.apocalypse.zombies.item.Colt1878Item;
 import com.apocalypse.zombies.item.S686Item;
+import com.apocalypse.zombies.item.Ump45Item;
 import com.apocalypse.zombies.item.UziItem;
 import com.apocalypse.zombies.item.Win94Item;
 import com.apocalypse.zombies.orbital.OrbitalStrikeMode;
@@ -56,6 +58,10 @@ public final class ModItems {
     public static final RegistryObject<Item> MOSIN_NAGANT =
             ITEMS.register("mosin_nagant", () -> new MosinNagantItem(new Item.Properties().stacksTo(1)));
 
+    /** Kar98k：5 发固定弹仓、手动拉栓、铁瞄，7.92×57mm。 */
+    public static final RegistryObject<Item> KAR98K =
+            ITEMS.register("kar98k", () -> new Kar98kItem(new Item.Properties().stacksTo(1)));
+
     /**
      * 温彻斯特 M1894（Win94 杠杆狙击枪）：管状弹仓 5 发 .45-70、手动杠杆循环、内置清晰镜（2.5 倍、
      * 透明十字准星、瞄准时枪与手臂均不隐藏）。
@@ -72,6 +78,10 @@ public final class ModItems {
     /** Uzi 冲锋枪：32 发匣、600 rpm 全自动、铁瞄。 */
     public static final RegistryObject<Item> UZI =
             ITEMS.register("uzi", () -> new UziItem(new Item.Properties().stacksTo(1)));
+
+    /** UMP45：25 发 .45 弹匣、600 rpm 全自动、拉机柄在机匣左侧。 */
+    public static final RegistryObject<Item> UMP45 =
+            ITEMS.register("ump45", () -> new Ump45Item(new Item.Properties().stacksTo(1)));
 
     /** 金板 S686：上下双管折开式霰弹枪，2 发、每发 8 颗弹丸、1 秒一发、铁瞄。 */
     public static final RegistryObject<Item> S686 =
@@ -303,9 +313,11 @@ public final class ModItems {
             event.accept(M1_GARAND);
             event.accept(RSC_1917);
             event.accept(MOSIN_NAGANT);
+            event.accept(KAR98K);
             event.accept(WIN94);
             event.accept(CROSSBOW);
             event.accept(UZI);
+            event.accept(UMP45);
             event.accept(S686);
             event.accept(COLT_1878);
             // 铜装备：剑与四件甲归战斗页，与它们要替代的石/铁装备同页
