@@ -66,3 +66,8 @@ __pycache__/
 # tools/env_celestial_scale.py 首次运行会把原图拷贝到这里，
 # 内容与 src 下的天体贴图重复，没必要进仓库。
 /tools/_backup_env/
+
+# ===== 生成脚本的自动备份 =====
+# tools/*_build.py 的 write_or_backup 会在产物旁留 *.bak；
+# build.gradle 已把它们排除出 jar，这里也不进仓库。
+*.bak

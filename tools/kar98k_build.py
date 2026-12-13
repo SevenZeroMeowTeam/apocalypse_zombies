@@ -66,14 +66,15 @@ def build():
     g.ring("barrel", "bbl_f", ZM, -13.0, BORE, 0.145, 0.06, "BLUE")
     g.ring("barrel", "bbl_m", -13.0, -8.4, BORE, 0.160, 0.06, "BLUE")
     g.ring("barrel", "bbl_r", -8.4, ZB, BORE, 0.185, 0.06, "BLUE")
-    g.box("barrel", "bore", (-0.09, BORE - 0.09, ZM), (0.09, BORE + 0.09, ZM + 0.45), "DARK")
-    g.ring("barrel", "muzzle_collar", ZM, ZM + 0.35, BORE, 0.19, 0.04, "STEEL")
-    g.box("barrel", "fs_base", (-0.15, 2.20, -17.60), (0.15, 2.45, -16.70), "BLUE")
-    g.box("barrel", "fs_ear_l", (-0.16, 2.38, -17.40), (-0.10, 2.86, -16.90), "BLUE_D")
-    g.box("barrel", "fs_ear_r", (0.10, 2.38, -17.40), (0.16, 2.86, -16.90), "BLUE_D")
+    # 枪膛：方截面芯柱塞住内孔；前脸退后 0.01 藏在膛口环后面，避免正面露出方形
+    g.box("barrel", "bore", (-0.085, BORE - 0.085, ZM + 0.01), (0.085, BORE + 0.085, -8.4), "DARK")
+    g.ring("barrel", "muzzle_collar", ZM - 0.02, ZM + 0.33, BORE, 0.19, 0.05, "STEEL")
+    g.box("barrel", "fs_base", (-0.15, 1.84, -17.60), (0.15, 2.28, -16.70), "BLUE")
+    g.box("barrel", "fs_ear_l", (-0.16, 2.24, -17.40), (-0.10, 2.86, -16.90), "BLUE_D")
+    g.box("barrel", "fs_ear_r", (0.10, 2.24, -17.40), (0.16, 2.86, -16.90), "BLUE_D")
     g.box("barrel", "fs_hood", (-0.16, 2.80, -17.40), (0.16, 2.90, -16.90), "BLUE")
-    g.box("barrel", "fs_blade", (-0.03, 2.36, -17.22), (0.03, 2.72, -17.06), "STEEL")
-    g.box("barrel", "fs_lug", (-0.06, 1.28, -17.45), (0.06, 1.40, -17.05), "BLUE_D")
+    g.box("barrel", "fs_blade", (-0.03, 2.20, -17.22), (0.03, 2.72, -17.06), "STEEL")
+    g.box("barrel", "fs_lug", (-0.06, 1.62, -17.45), (0.06, 1.76, -17.05), "BLUE_D")
 
     def collar(name, z0, z1, y0, y1, hw, mat="STEEL"):
         g.box("barrel", name + "_top", (-hw, y1 - 0.08, z0), (hw, y1, z1), mat)
@@ -81,8 +82,8 @@ def build():
         g.box("barrel", name + "_l", (-hw, y0, z0), (-hw + 0.07, y1, z1), mat)
         g.box("barrel", name + "_r", (hw - 0.07, y0, z0), (hw, y1, z1), mat)
 
-    collar("band_f", -12.65, -12.05, 0.50, 2.02, 0.40)
-    collar("band_r", -7.05, -6.45, 0.46, 2.02, 0.42)
+    collar("band_f", -12.65, -12.05, 0.50, 1.94, 0.40)
+    collar("band_r", -7.05, -6.45, 0.46, 1.96, 0.42)
     g.box("barrel", "band_f_sling", (-0.46, 0.30, -12.55), (-0.34, 0.55, -12.15), "BLUE_D")
     g.box("barrel", "band_r_spring", (-0.05, 0.38, -6.55), (0.05, 0.48, -6.05), "STEEL_D")
 
@@ -94,10 +95,15 @@ def build():
     g.box("receiver", "rec_wall_r2", (0.21, 1.50, -1.50), (0.29, 2.45, ZR), "BLUE")
     g.box("receiver", "rec_rail_l", (-0.26, 2.35, ZB), (-0.12, 2.46, ZR), "BLUE")
     g.box("receiver", "rec_rail_r", (0.12, 2.35, ZB), (0.26, 2.46, ZR), "BLUE")
+    # 顶盖封住两条导轨之间，桥夹槽做成顶面凹槽贴片（不做真开腔）
+    g.box("receiver", "rec_top", (-0.14, 2.42, ZB), (0.14, 2.48, ZR), "BLUE")
+    g.box("receiver", "rec_top_slot", (-0.09, 2.48, -2.75), (0.09, 2.50, -1.60), "DARK")
+    # 右侧抛壳口后面垫一层暗色内壁，视觉上是暗腔，不会透光
+    g.box("receiver", "rec_port_liner", (-0.205, 1.78, -2.90), (-0.185, 2.43, -1.50), "DARK")
     g.ring("receiver", "rec_ring_f", ZB, ZB + 0.35, BORE, 0.30, 0.07, "BLUE", faces={"west": "BLUE_D"})
     g.ring("receiver", "rec_ring_r", ZR - 0.35, ZR, BORE, 0.30, 0.07, "BLUE", faces={"west": "BLUE_D"})
     g.box("receiver", "rec_bridge", (-0.20, 2.44, -2.75), (0.20, 2.52, -2.15), "BLUE_D")
-    g.box("receiver", "rec_tang", (-0.18, 1.34, 0.30), (0.18, 1.62, 0.78), "BLUE_D")
+    g.box("receiver", "rec_tang", (-0.10, 2.14, 0.42), (0.10, 2.22, 0.68), "BLUE_D")
 
     # ------------------------------------------------------------ 枪机（可旋转 / 后拉）
     g.ring("bolt", "bolt_body", -3.30, 0.10, BORE, 0.15, 0.15, "STEEL", faces={"west": "STEEL_D"})
@@ -109,31 +115,35 @@ def build():
     g.box("bolt", "bolt_knob", (0.68, 1.00, -1.80), (0.92, 1.28, -1.28), "STEEL")
 
     # ------------------------------------------------------------ 后照门
-    g.box("rear_sight", "rs_base", (-0.16, 2.42, -5.35), (0.16, 2.52, -4.20), "BLUE")
-    g.box("rear_sight", "rs_leaf", (-0.13, 2.50, -5.25), (0.13, 2.57, -4.25), "BLUE_D")
-    g.box("rear_sight", "rs_slider", (-0.15, 2.47, -4.85), (0.15, 2.63, -4.64), "STEEL_D")
-    g.box("rear_sight", "rs_ear_l", (-0.13, 2.56, -4.36), (-0.05, 2.78, -4.20), "BLUE")
-    g.box("rear_sight", "rs_ear_r", (0.05, 2.56, -4.36), (0.13, 2.78, -4.20), "BLUE")
-    g.box("rear_sight", "rs_notch", (-0.05, 2.56, -4.30), (0.05, 2.70, -4.20), "SIGHT")
+    g.box("rear_sight", "rs_base", (-0.16, 1.90, -5.35), (0.16, 2.04, -4.20), "BLUE")
+    g.box("rear_sight", "rs_leaf", (-0.13, 2.02, -5.25), (0.13, 2.10, -4.25), "BLUE_D")
+    g.box("rear_sight", "rs_slider", (-0.15, 1.99, -4.85), (0.15, 2.16, -4.64), "STEEL_D")
+    g.box("rear_sight", "rs_ear_l", (-0.13, 2.08, -4.36), (-0.05, 2.30, -4.20), "BLUE")
+    g.box("rear_sight", "rs_ear_r", (0.05, 2.08, -4.36), (0.13, 2.30, -4.20), "BLUE")
+    g.box("rear_sight", "rs_notch", (-0.05, 2.08, -4.30), (0.05, 2.22, -4.20), "SIGHT")
 
     # ------------------------------------------------------------ 扳机护圈 / 底板
-    g.box("body", "guard_front", (-0.06, 0.62, -1.22), (0.06, 0.96, -1.05), "STEEL")
-    g.box("body", "guard_rear", (-0.06, 0.62, 0.34), (0.06, 0.96, 0.50), "STEEL")
-    g.box("body", "guard_bar", (-0.08, 0.55, -1.22), (0.08, 0.66, 0.50), "STEEL")
-    g.box("body", "guard_shoe", (-0.10, 0.55, -1.22), (0.10, 0.65, -0.90), "STEEL_D")
-    g.box("trigger", "trg_blade", (-0.05, 0.62, -0.40), (0.05, 1.00, -0.22), "STEEL")
-    g.box("floorplate", "fp_plate", (-0.26, 0.48, -3.15), (0.26, 0.62, -1.05), "STEEL")
+    g.box("body", "guard_front", (-0.06, 0.44, -1.22), (0.06, 0.82, -1.05), "STEEL")
+    g.box("body", "guard_rear", (-0.06, 0.44, 0.80), (0.06, 0.82, 0.96), "STEEL")
+    g.box("body", "guard_bar", (-0.08, 0.44, -1.22), (0.08, 0.56, 0.96), "STEEL")
+    g.box("body", "guard_shoe", (-0.10, 0.44, -1.22), (0.10, 0.56, -0.90), "STEEL_D")
+    g.box("trigger", "trg_blade", (-0.05, 0.60, -0.42), (0.05, 0.88, -0.24), "STEEL")
+    g.box("floorplate", "fp_plate", (-0.26, 0.48, -3.15), (0.26, 0.66, -1.05), "STEEL")
     g.box("floorplate", "fp_screw", (-0.06, 0.43, -2.30), (0.06, 0.50, -2.10), "STEEL_D")
 
     # ------------------------------------------------------------ 枪托
-    g.box("stock", "stk_belly", (-0.35, 0.52, -3.60), (0.35, 1.42, -1.00), "WOOD_D")
-    g.box("stock", "stk_fore1", (-0.30, 0.72, -17.50), (0.30, 1.42, -12.65), "WOOD",
+    g.box("stock", "stk_belly", (-0.35, 0.52, -3.60), (0.35, 1.56, -1.00), "WOOD_D")
+    g.box("stock", "stk_belly2", (-0.33, 0.80, -1.10), (0.33, 0.97, 0.74), "WOOD_D")
+    g.box("stock", "trigger_slot", (-0.07, 0.795, -0.46), (0.07, 0.815, -0.20), "DARK")
+    g.box("stock", "stk_belly3", (-0.30, 0.80, 0.68), (0.30, 1.56, 2.06), "WOOD",
           faces={"up": "WOOD_L", "west": "WOOD_D"})
-    g.box("stock", "stk_fore2", (-0.31, 0.66, -12.65), (0.31, 1.42, -7.05), "WOOD",
+    g.box("stock", "stk_fore1", (-0.30, 0.72, -17.50), (0.30, 1.62, -12.65), "WOOD",
           faces={"up": "WOOD_L", "west": "WOOD_D"})
-    g.box("stock", "stk_fore3", (-0.32, 0.60, -7.05), (0.32, 1.42, ZB), "WOOD",
+    g.box("stock", "stk_fore2", (-0.31, 0.66, -12.65), (0.31, 1.62, -7.05), "WOOD",
           faces={"up": "WOOD_L", "west": "WOOD_D"})
-    g.box("stock", "stk_wrist", (-0.29, 0.95, -1.00), (0.29, 2.14, 0.70), "WOOD",
+    g.box("stock", "stk_fore3", (-0.32, 0.60, -7.05), (0.32, 1.64, ZB), "WOOD",
+          faces={"up": "WOOD_L", "west": "WOOD_D"})
+    g.box("stock", "stk_wrist", (-0.285, 0.95, -1.00), (0.285, 2.14, 0.70), "WOOD",
           faces={"up": "WOOD_L", "west": "WOOD_D"})
     g.box("stock", "stk_comb", (-0.27, 1.55, 0.70), (0.27, 2.30, 2.05), "WOOD",
           faces={"up": "WOOD_L", "west": "WOOD_D"})

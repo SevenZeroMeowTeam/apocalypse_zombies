@@ -192,6 +192,9 @@ tasks.named('processResources', ProcessResources).configure {
         expand replaceProperties + [project: project]
     }
 
+    // 生成脚本在 resources 下留的 *.bak 是本地回滚副本，不进 jar。
+    exclude '**/*.bak', '**/*.bak.json'
+
     // Scorched 32x 方块贴图全量内嵌进 mod 资源：并进本任务自己的输出目录，jar 自然就带上了。
     // 与上面的占位符展开互不影响（那条 filesMatching 只管 mods.toml / pack.mcmeta）。
     inputs.files(scorchedBlockTextures)
