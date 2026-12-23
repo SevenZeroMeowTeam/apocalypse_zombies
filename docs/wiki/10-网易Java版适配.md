@@ -44,6 +44,16 @@
 > `FluidStack` 在 47.3.0 与 47.4.0 之间 **`javap -p` 输出逐行一致**，`ForgeMod` 只差构造器与内部 lambda 编号
 > （模组只读 `WATER_TYPE` 字段，两边类型一致）⇒ 47.4.0 编译 → 47.3.0 运行无 API 面风险（同一 GeckoLib 4.8.4）。
 
+> **追加（6.11.1，2026-12-23）**：本线 rebase 跟进 main（6.11.0 → 6.11.1，只多一条启动崩溃修复）后重发一次 ——
+> `python tools/deploy_netease.py --no-deploy` **包内自检 12 项全过**（装机校验跳过：网易实例仍不在本机）。
+> 产物 `apocalypse_zombies-6.11.1-netease.jar`（**40,975,918 B · 853 条目**，与 `build/libs/` 下同名包逐字节相同）
+> + `geckolib-forge-1.20.1-4.8.4.jar`（443 条目，md5 `69531785e71b8ac219634657781b169b`，仍是同一个上游构建）。
+> 在 `main` 之外的**独立工作树**里构建。**6.11.0 的网易包作废**：它和 6.10.2 一样，把银铃的网格数据放在 `geo/` 下，
+> 装上 GeckoLib 后客户端启动即崩；6.11.1 把该文件移到 `mesh/`，并用 GeckoLib 4.8.4 的真实解析器离线预检，
+> 包内 22 个模型 + 22 个动画全部通过。真机验收仍待网易实例恢复后补。
+> API 面已核验（6.11.0 → 6.11.1）：修复只改了资源路径，全项目 Forge import **仍是 72 个、集合完全相同**；
+> 用 Forge 1.20.1-47.3.0 官方 jar 重查一遍，结果同上（70 个命中，`Dist` / `OnlyIn` 由运行环境自带）。
+
 - **网易产物**：`build/netease/apocalypse_zombies-1.1.46-netease.jar`（2,072,194 B · 259 条目），由 `neteaseJar`
   （Copy 改名，**不重新打包**）产出 ⇒ 与 `build/libs/apocalypse_zombies-1.1.46.jar` **逐字节相同**
   （条目名集合相同、逐条目 CRC 全同 —— 脚本里是硬断言）。
