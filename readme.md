@@ -5,7 +5,7 @@ Forge 1.20.1 的末日僵尸模组。僵尸按全局等级与尸潮波次逐阶�
 
 | | |
 |---|---|
-| **当前版本** | `6.11.0` |
+| **当前版本** | `6.11.1` |
 | **Minecraft** | 1.20.1 |
 | **Forge** | 47.4.0+（开发机运行实例 47.4.27） |
 | **GeckoLib** | 4.8.4 —— **硬依赖**（`mandatory=true`），由玩家自行安装，本模组不捆绑 |
@@ -308,6 +308,17 @@ cp build/libs/apocalypse_zombies-<ver>.jar \
 ---
 
 ## 更新日志
+
+### 6.11.1 — 2026-12-23
+
+**修复 6.10.2 起客户端启动即崩的问题。**
+
+- 银铃的网格数据 `silver_bell_mesh.json` 自 6.10.2 起放在 `geo/` 目录下。GeckoLib 启动时会把
+  `geo/` 下的每个 `.json` 都当作 Bedrock 几何解析，读到这个文件就数组越界，整次资源加载失败，
+  客户端停在加载界面崩溃（日志：`GeckoLibException: apocalypse_zombies:geo/silver_bell_mesh.json:
+  Error loading model file`）。该文件已移到独立的 `mesh/` 目录，银铃模型与网格本身没有变化。
+- 受影响的版本是 6.10.2 与 6.11.0，两者均无法启动，请直接升级到本版。
+- 资源自检脚本 `tools/check_gun_resources.py` 新增一项检查：`geo/` 下出现非几何的 `.json` 即报错。
 
 ### 6.11.0 — 2026-12-23
 

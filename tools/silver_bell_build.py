@@ -17,8 +17,10 @@ art/silver_bell/silver_bell.bbmodel 同步。
   * 元素（elements）→ cubes：from → origin，to-from → size；
     element.rotation + element.origin → cube.rotation + cube.pivot。
   * 网格元素（Blockbench 5.0 的 mesh：脸颊、眼片、裙摆、水壶……）GeckoLib 会解析
-    poly_mesh 但**不渲染**，所以单独导成 geo/silver_bell_mesh.json（按骨骼分组的
-    顶点/UV 四边形，运行时由 SilverBellMeshLayer 画）。mesh 的顶点是**相对
+    poly_mesh 但**不渲染**，所以单独导成 mesh/silver_bell_mesh.json（按骨骼分组的
+    顶点/UV 四边形，运行时由 SilverBellMeshLayer 画）。**不能放进 geo/**：GeckoLib
+    启动时会把 geo/ 下每个 .json 都当 Bedrock 几何解析，混进非几何 JSON 客户端
+    启动即崩。mesh 的顶点是**相对
     element.origin** 存的（方块才是绝对坐标），导出时先加 origin 再 / 16 换成
     blocks；GeckoLib 的渲染层坐标与方块同一套绝对空间。顶点顺序原样保留，法线取
     cross(v1-v0, v2-v0)（实测指向外侧）；三角面补成退化四边形 [a,b,c,c]；UV
@@ -50,7 +52,7 @@ TEXTURE_OUT = ASSETS / "textures/entity/silver_bell.png"
 TEXTURE_MESH_OUT = ASSETS / "textures/entity/silver_bell_mesh.png"
 GEO_OUT = ASSETS / "geo/silver_bell.geo.json"
 ANIM_OUT = ASSETS / "animations/silver_bell.animation.json"
-MESH_OUT = ASSETS / "geo/silver_bell_mesh.json"
+MESH_OUT = ASSETS / "mesh/silver_bell_mesh.json"
 
 # bbmodel 里的中文剪辑名 → 实体代码使用的 ASCII 名
 ANIM_NAMES = {

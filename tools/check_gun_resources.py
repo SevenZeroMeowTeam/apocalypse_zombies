@@ -415,6 +415,32 @@ for path in anim_files:
                         f"（会让资源重载失败 → 全屏方框）：" + "；".join(problems[:3]))
 notes.append(f"动画文件 {len(anim_files)} 个 / 通道 {anim_channels} 条：形状全部符合 GeckoLib 契约")
 
+# 同一道闸门罩住 geo/：GeckoLibCache.loadModels 会把 geo/ 下**每个** .json 都交给
+# GeometryTree.fromModel，后者直接取 minecraft:geometry[0] —— 混进一个非几何 JSON
+# 就是 ArrayIndexOutOfBoundsException，整次资源重载失败，客户端启动即崩。
+# 6.10.2～6.11.0 把银铃的网格数据写成了 geo/silver_bell_mesh.json，实机启动即崩，
+# 现已移到 mesh/。这里按 GeckoLib 的取值口径逐个验：JSON 对象、minecraft:geometry
+# 非空、首个几何带 bones 数组、format_version 齐全。
+GEO_DIR = ASSETS / "geo"
+geo_files = sorted(GEO_DIR.glob("*.json"))
+check(bool(geo_files), "geo/ 下没找到任何几何文件")
+for path in geo_files:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        check(False, f"{path.name}: JSON 解析失败 {exc}")
+        continue
+    geometries = data.get("minecraft:geometry") if isinstance(data, dict) else None
+    if not isinstance(geometries, list) or not geometries:
+        check(False, f"{path.name}: 不是 Bedrock 几何（缺 minecraft:geometry）—— GeckoLib 会把 geo/ 下"
+                    "每个 .json 当几何解析，放进来客户端启动即崩；自定义数据请移到 geo/ 之外")
+        continue
+    bones = geometries[0].get("bones") if isinstance(geometries[0], dict) else None
+    check(isinstance(bones, list), f"{path.name}: minecraft:geometry[0] 缺 bones 数组")
+    check(bool(data.get("format_version")),
+          f"{path.name}: 缺 format_version（GeckoLib 会报 Unknown geometry json version）")
+notes.append(f"几何文件 {len(geo_files)} 个：全部是 Bedrock 几何格式，geo/ 下没有混入其它 JSON")
+
 print("=== 枪械资源接线自检 ===")
 for line in notes:
     print(line)

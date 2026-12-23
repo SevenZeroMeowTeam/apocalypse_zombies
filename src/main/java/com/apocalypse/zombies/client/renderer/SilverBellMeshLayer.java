@@ -32,8 +32,12 @@ import com.apocalypse.zombies.entity.SilverBellEntity;
  *
  * <p>GeckoLib 4.8.4 能反序列化 {@code poly_mesh}，但渲染路径完全不读它 —— 官方
  * 只渲染 cubes。网格数据由 {@code tools/silver_bell_build.py} 导出成
- * {@code geo/silver_bell_mesh.json}：按骨骼分组的四边形，坐标是「格」单位
+ * {@code mesh/silver_bell_mesh.json}：按骨骼分组的四边形，坐标是「格」单位
  * （Blockbench 绝对坐标 / 16），UV 已归一化，法线取顶点绕序的叉积。</p>
+ *
+ * <p><b>这个文件不能放进 {@code geo/}</b>：GeckoLib 在资源重载时会把 {@code geo/} 下
+ * 每一个 .json 都当 Bedrock 几何解析，拿到没有 {@code minecraft:geometry} 的文件就
+ * 数组越界，整次重载失败、客户端启动即崩（6.10.2～6.11.0 就栽在这里）。</p>
  *
  * <p>{@link #renderForBone} 拿到的 poseStack 已经停在骨骼空间 —— 与 cubes 用的
  * 是同一套绝对坐标，所以这里不需要任何镜像或平移；动画的位移/旋转/缩放已经
@@ -42,7 +46,7 @@ import com.apocalypse.zombies.entity.SilverBellEntity;
 public class SilverBellMeshLayer extends GeoRenderLayer<SilverBellEntity> {
 
     private static final ResourceLocation MESH_DATA =
-            new ResourceLocation(ApocalypseZombies.MOD_ID, "geo/silver_bell_mesh.json");
+            new ResourceLocation(ApocalypseZombies.MOD_ID, "mesh/silver_bell_mesh.json");
     private static final ResourceLocation[] TEXTURES = {
             new ResourceLocation(ApocalypseZombies.MOD_ID, "textures/entity/silver_bell.png"),
             new ResourceLocation(ApocalypseZombies.MOD_ID, "textures/entity/silver_bell_mesh.png"),
