@@ -28,6 +28,22 @@
 > ⇒ **全部在平台 47.3.0 已存在**，47.4.0 编译 → 47.3.0 运行无 API 面风险（同一 GeckoLib 4.8.4）。
 > **--no-deploy**：本次给脚本加的参数 —— 只构建 + 包内自检（第 1-3 组共 12 项），跳过装机与部署后校验（13-15 项）。
 
+> **追加（6.11.0，2026-12-23）**：本线快进跟进 main（6.7.1 → 6.11.0）后重发一次 ——
+> `python tools/deploy_netease.py --no-deploy` **包内自检 12 项全过**（装机校验跳过：网易实例仍不在本机）。
+> 产物 `apocalypse_zombies-6.11.0-netease.jar`（**40,975,742 B · 852 条目**，与 `build/libs/` 下同名包逐条目 CRC 全同）
+> + `geckolib-forge-1.20.1-4.8.4.jar`（443 条目，md5 `69531785e71b8ac219634657781b169b`，
+> 与 6.4.1 那次是**同一个上游构建**）。这次在 `main` 之外的**独立工作树**（`git worktree`）里构建，
+> 保证包内只有已提交内容（当时主工作区带着未提交的美术改动）。真机验收仍待网易实例恢复后补。
+> API 面已核验（6.7.1 → 6.11.0）：全项目 Forge import **68 → 72 个**，新增 4 个，全部来自 6.9.0 的清水水面
+> （`FluidType`、`FluidStack`、`ForgeMod`、`IClientFluidTypeExtensions`，仅 `ClearWaterSurface` 一处使用）；
+> 6.11.0 的末日肆虐档本身**零新增 Forge API**。这次不靠 changelog 推断，直接拿 **Forge 1.20.1-47.3.0 官方 jar**
+> （`maven.minecraftforge.net` 上的 `forge-…-universal`、`fmlcore`、`javafmllanguage`、`lowcodelanguage`、`eventbus 6.0.5`）核对：
+> 72 个 import 里 70 个在 47.3.0 的 jar 里命中；其余 2 个（`Dist` / `OnlyIn`）不在任何独立 jar 里，
+> 由 Forge 运行环境自带（每个 Forge 1.20.1 客户端都有，6.4.1 基线已在用）。`ClearWaterSurface` 反射访问的私有字段
+> `FluidType.renderProperties` 与 `ForgeMod.WATER_TYPE` 在 47.3.0 都在；`IClientFluidTypeExtensions` / `FluidType` /
+> `FluidStack` 在 47.3.0 与 47.4.0 之间 **`javap -p` 输出逐行一致**，`ForgeMod` 只差构造器与内部 lambda 编号
+> （模组只读 `WATER_TYPE` 字段，两边类型一致）⇒ 47.4.0 编译 → 47.3.0 运行无 API 面风险（同一 GeckoLib 4.8.4）。
+
 - **网易产物**：`build/netease/apocalypse_zombies-1.1.46-netease.jar`（2,072,194 B · 259 条目），由 `neteaseJar`
   （Copy 改名，**不重新打包**）产出 ⇒ 与 `build/libs/apocalypse_zombies-1.1.46.jar` **逐字节相同**
   （条目名集合相同、逐条目 CRC 全同 —— 脚本里是硬断言）。
