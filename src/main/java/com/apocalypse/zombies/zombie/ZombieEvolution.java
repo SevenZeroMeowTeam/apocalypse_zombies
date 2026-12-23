@@ -1,5 +1,6 @@
 package com.apocalypse.zombies.zombie;
 
+import com.apocalypse.zombies.ApocalypseEscalation;
 import com.apocalypse.zombies.ApocalypseZombies;
 import com.apocalypse.zombies.Config;
 import com.apocalypse.zombies.moon.MoonEvent;
@@ -81,7 +82,8 @@ public final class ZombieEvolution {
     public static int rollHordeTier(Zombie zombie, ServerLevel level, int waveIndex) {
         int globalLevel = MoonEventManager.getEvolutionLevel(level);
         int guaranteed = Math.min(EvolutionTier.MAX_TIER, Math.max(0, waveIndex - 1));
-        int ceiling = Math.min(EvolutionTier.MAX_TIER, globalLevel + 1);
+        // 波次可以比世界等级高出一阶，但高不过当前的进化上限 —— 尸帝 / 尸祖要等肆虐档解锁了才会进尸潮。
+        int ceiling = Math.min(ApocalypseEscalation.evolutionCap(level), globalLevel + 1);
         int lo = Math.min(guaranteed, ceiling);
         int span = Math.max(0, ceiling - lo);
         return lo + (span == 0 ? 0 : zombie.getRandom().nextInt(span + 1));

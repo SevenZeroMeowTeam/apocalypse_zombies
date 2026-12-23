@@ -96,6 +96,33 @@ public final class Config {
     public static final ForgeConfigSpec.DoubleValue HORDE_WAVE_GROWTH;
     public static final ForgeConfigSpec.BooleanValue HORDE_BOSS_BAR;
 
+    // ---- Apocalypse escalation（末日肆虐：存活越久，血月越凶、僵尸更强更聪明）----
+    /** 每存活多少天，末日肆虐 +1 档（0 = 关掉整条成长线）。 */
+    public static final ForgeConfigSpec.IntValue ESCALATION_DAYS;
+    /** 肆虐档位的上限。 */
+    public static final ForgeConfigSpec.IntValue ESCALATION_MAX_STEPS;
+
+    /** 每档给血月尸潮加几波（总波数封顶 12）。 */
+    public static final ForgeConfigSpec.IntValue ESCALATION_BLOOD_MOON_EXTRA_WAVES;
+    /** 每档给血月刷出的怪加多少生命 / 攻击 / 移速（比例，0.05 = +5%）。 */
+    public static final ForgeConfigSpec.DoubleValue ESCALATION_BLOOD_MOON_HEALTH;
+    public static final ForgeConfigSpec.DoubleValue ESCALATION_BLOOD_MOON_DAMAGE;
+    public static final ForgeConfigSpec.DoubleValue ESCALATION_BLOOD_MOON_SPEED;
+
+    /** 每档给所有敌方僵尸加多少生命 / 攻击 / 移速（比例）。 */
+    public static final ForgeConfigSpec.DoubleValue ESCALATION_ZOMBIE_HEALTH;
+    public static final ForgeConfigSpec.DoubleValue ESCALATION_ZOMBIE_DAMAGE;
+    public static final ForgeConfigSpec.DoubleValue ESCALATION_ZOMBIE_SPEED;
+
+    /** 每多少档把进化上限在 max_evolution_level 之上再抬 1 阶（0 = 不抬，最高还是尸王）。 */
+    public static final ForgeConfigSpec.IntValue ESCALATION_ZOMBIE_TIER_EVERY_STEPS;
+
+    /** 每档给僵尸加多少破门率 / 索敌范围 / 共享仇恨范围 / 必中率。 */
+    public static final ForgeConfigSpec.DoubleValue ESCALATION_AI_DOOR_BREAK;
+    public static final ForgeConfigSpec.DoubleValue ESCALATION_AI_FOLLOW_RANGE;
+    public static final ForgeConfigSpec.DoubleValue ESCALATION_AI_AGGRO_RADIUS;
+    public static final ForgeConfigSpec.DoubleValue ESCALATION_AI_SURE_HIT;
+
     // ---- Special hostiles ----
     /** Master switch for the hand-tuned elites' natural overworld spawns. */
     public static final ForgeConfigSpec.BooleanValue ELITE_NATURAL_SPAWN;
@@ -715,6 +742,48 @@ public final class Config {
                         "It counts towards that wave's head count, so the siege only ends once it is dead.",
                         "Turn off to keep the sieges boss-free (the spawn egg and the command still work).")
                 .define("horde_boss_on_final_wave", true);
+        b.pop();
+
+        b.comment("Apocalypse escalation: the longer the world survives, the harder everything gets.",
+                        "Every `escalation_days` survived raises the escalation step by one (capped at",
+                        "`escalation_max_steps`). Each step makes blood moons longer and fiercer, and every",
+                        "enemy zombie - not only the blood moon's - stronger, higher on the evolution",
+                        "ladder and smarter. Step 0 is the old behaviour, untouched.",
+                        "Charmed zombies (the bride's minions, which fight for the player) and the",
+                        "hand-tuned elites are left out on purpose.")
+                .push("escalation");
+        ESCALATION_DAYS = b.comment("In-game days survived per escalation step. 0 disables the whole ramp.")
+                .defineInRange("escalation_days", 14, 0, 1000);
+        ESCALATION_MAX_STEPS = b.comment("Highest escalation step the ramp can reach.")
+                .defineInRange("escalation_max_steps", 7, 0, 100);
+        ESCALATION_BLOOD_MOON_EXTRA_WAVES = b.comment("Horde waves a blood moon gains per step (12 waves at most).")
+                .defineInRange("blood_moon_extra_waves_per_step", 1, 0, 11);
+        ESCALATION_BLOOD_MOON_HEALTH = b.comment("Max health the blood moon's own spawns gain per step (0.05 = +5%).")
+                .defineInRange("blood_moon_health_per_step", 0.05D, 0.0D, 10.0D);
+        ESCALATION_BLOOD_MOON_DAMAGE = b.comment("Attack damage the blood moon's own spawns gain per step (0.04 = +4%).")
+                .defineInRange("blood_moon_damage_per_step", 0.04D, 0.0D, 10.0D);
+        ESCALATION_BLOOD_MOON_SPEED = b.comment("Movement speed the blood moon's own spawns gain per step (0.01 = +1%).")
+                .defineInRange("blood_moon_speed_per_step", 0.01D, 0.0D, 2.0D);
+        ESCALATION_ZOMBIE_HEALTH = b.comment("Max health every enemy zombie gains per step, blood moon or not (0.04 = +4%).")
+                .defineInRange("zombie_health_per_step", 0.04D, 0.0D, 10.0D);
+        ESCALATION_ZOMBIE_DAMAGE = b.comment("Attack damage every enemy zombie gains per step (0.03 = +3%).")
+                .defineInRange("zombie_damage_per_step", 0.03D, 0.0D, 10.0D);
+        ESCALATION_ZOMBIE_SPEED = b.comment("Movement speed every enemy zombie gains per step (0.005 = +0.5%).")
+                .defineInRange("zombie_speed_per_step", 0.005D, 0.0D, 2.0D);
+        ESCALATION_ZOMBIE_TIER_EVERY_STEPS = b.comment("Every N steps the evolution cap rises one tier above",
+                        "`evolution.max_evolution_level`, unlocking emperor (tier 6) and then progenitor",
+                        "(tier 7). 0 keeps the cap where it is.")
+                .defineInRange("zombie_tier_every_steps", 3, 0, 100);
+        ESCALATION_AI_DOOR_BREAK = b.comment("Door-breaking chance a zombie gains per step on top of the",
+                        "ai_enhance roll (0.12 = +12 points; 0 ai_enhance chance stays 0).")
+                .defineInRange("ai_door_break_per_step", 0.12D, 0.0D, 1.0D);
+        ESCALATION_AI_FOLLOW_RANGE = b.comment("Follow range a zombie gains per step, in blocks.")
+                .defineInRange("ai_follow_range_per_step", 3.0D, 0.0D, 80.0D);
+        ESCALATION_AI_AGGRO_RADIUS = b.comment("How much farther a zombie shares an ally's target per step, in blocks.")
+                .defineInRange("ai_aggro_radius_per_step", 2.0D, 0.0D, 48.0D);
+        ESCALATION_AI_SURE_HIT = b.comment("Sure-hit chance a zombie gains per step on top of ai_enhance",
+                        "(0.05 = +5 points; 0 ai_enhance chance stays 0).")
+                .defineInRange("ai_sure_hit_per_step", 0.05D, 0.0D, 1.0D);
         b.pop();
 
         b.comment("Hand-tuned special hostiles. They stay outside the evolution ladder.")

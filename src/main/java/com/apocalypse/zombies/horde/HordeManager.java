@@ -1,5 +1,6 @@
 package com.apocalypse.zombies.horde;
 
+import com.apocalypse.zombies.ApocalypseEscalation;
 import com.apocalypse.zombies.Config;
 import com.apocalypse.zombies.entity.AbstractEliteZombie;
 import com.apocalypse.zombies.entity.HordeOverlord;
@@ -40,11 +41,21 @@ import java.util.UUID;
  * <p>Each wave rolls its own population inside a band that widens with the wave index and the
  * world's evolution stage, then jitters it again — so no two hordes ever look alike. Every wave is
  * spawned in a ring around the players, with each mob's evolution tier rolled individually.</p>
+ *
+ * <p>血月点的火会多出几波（存活越久越多，见 {@link ApocalypseEscalation}），每一波的怪都按当晚的
+ * 肆虐档烙上加成；波数多到一夜排不下时，波与波的间隔会自动收紧（见 {@link #maxGapTicks()}）。</p>
  */
 public final class HordeManager {
 
     /** Mobs alive that belong to the current horde, pruned periodically. */
     private static final Set<UUID> LIVING = new HashSet<>();
+
+    /** 一场尸潮的波数上限：配置 {@code horde_waves} 的上限、指令参数与血月加波共用这一个数。 */
+    public static final int MAX_WAVES = 12;
+    /** 第一波离尸潮开场留的喘息时间（tick）：先听见宣告，再看见第一只怪。 */
+    private static final long FIRST_WAVE_DELAY = 120L;
+    /** 最后一波（尸潮之主领场）要在黎明前留出的时间（tick）。 */
+    private static final long FINAL_WAVE_RESERVE = 1200L;
 
     private static boolean active = false;
     private static int nextWaveIndex = 0;
@@ -53,6 +64,8 @@ public final class HordeManager {
     private static boolean finalWaveLaunched = false;
     /** 这一场尸潮有没有放过 Boss。每个 {@link #start} 重置一次。 */
     private static boolean bossSpawned = false;
+    /** 这一场尸潮的血月肆虐档（0 = 不是血月点的火，或第 0 档）：每一波的怪都按它烙加成，开场时定死。 */
+    private static int bloodMoonStep = 0;
     private static int currentWaveSize = 0;
     private static ServerBossEvent bossBar;
 
@@ -76,8 +89,9 @@ public final class HordeManager {
         bossSpawned = false;
         currentWaveSize = 0;
         LIVING.clear();
+        bloodMoonStep = MoonEventManager.getMoonEvent(level).isBloodMoon() ? ApocalypseEscalation.getStep(level) : 0;
         // A short breather so players hear the announcement before the first mob appears.
-        nextWaveTick = level.getGameTime() + 120L;
+        nextWaveTick = level.getGameTime() + FIRST_WAVE_DELAY;
 
         if (Config.HORDE_BOSS_BAR.get()) {
             bossBar = new ServerBossEvent(
@@ -106,6 +120,7 @@ public final class HordeManager {
         }
         active = false;
         finalWaveLaunched = false;
+        bloodMoonStep = 0;
         LIVING.clear();
         if (bossBar != null) {
             bossBar.removeAllPlayers();
@@ -216,7 +231,9 @@ public final class HordeManager {
         nextWaveIndex++;
         int minDelay = Math.max(20, Config.WAVE_MIN_DELAY_TICKS.get());
         int maxDelay = Math.max(minDelay, Config.WAVE_MAX_DELAY_TICKS.get());
-        int delay = minDelay + random.nextInt(maxDelay - minDelay + 1);
+        // 波数多到一夜排不下时收紧相邻两波的间隔上限（见 maxGapTicks）；默认的 5 波压不到配置值。
+        int gap = Math.max(minDelay, Math.min(maxDelay, maxGapTicks()));
+        int delay = minDelay + random.nextInt(gap - minDelay + 1);
 
         if (nextWaveIndex >= totalWaves) {
             finalWaveLaunched = true;
@@ -225,6 +242,22 @@ public final class HordeManager {
         } else {
             nextWaveTick = now + delay;
         }
+    }
+
+    /**
+     * 这一场尸潮里，相邻两波之间最多能隔多少 tick。
+     *
+     * <p>血月的波数会随存活天数上涨（{@link ApocalypseEscalation#hordeWaves}），而一夜只有
+     * {@link MoonEventManager#DAWN} - {@link MoonEventManager#NIGHT_START} 这么长：黎明一到
+     * {@code lowerMoon} 就会把尸潮整个收掉，排在后面的波连出场机会都没有。所以波数多到按配置
+     * 间隔排不下时，把间隔上限压到「最后一波也能在黎明前 {@value #FINAL_WAVE_RESERVE} tick 出场」
+     * 为止；{@code wave_min_delay_ticks} 仍然是下限，压不动它。默认的 5 波算出来是 2170，
+     * 高于配置的 1800 —— 间隔与以前完全一致。</p>
+     */
+    private static int maxGapTicks() {
+        long night = MoonEventManager.DAWN - MoonEventManager.NIGHT_START;
+        long gaps = Math.max(1L, totalWaves - 1L);
+        return (int) ((night - FIRST_WAVE_DELAY - FINAL_WAVE_RESERVE) / gaps);
     }
 
     /**
@@ -269,6 +302,8 @@ public final class HordeManager {
             if (!(zombie instanceof AbstractEliteZombie)) {
                 ZombieEvolution.setTier(zombie, ZombieEvolution.rollHordeTier(zombie, level, waveIndex), false);
             }
+            // 血月点的火：精英不走进化天梯，但照样是血月的怪，一并按肆虐档烙加成（第 0 档什么都不做）。
+            ApocalypseEscalation.enrage(zombie, bloodMoonStep);
             zombie.setTarget(anchor);
             if (level.addFreshEntity(zombie)) {
                 LIVING.add(zombie.getUUID());
@@ -342,6 +377,7 @@ public final class HordeManager {
             elite.moveTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, random.nextFloat() * 360.0F, 0.0F);
             elite.finalizeSpawn(level, level.getCurrentDifficultyAt(pos), MobSpawnType.EVENT, null, null);
             elite.setPersistenceRequired();
+            ApocalypseEscalation.enrage(elite, bloodMoonStep);
             elite.setTarget(anchor);
             if (level.addFreshEntity(elite)) {
                 LIVING.add(elite.getUUID());

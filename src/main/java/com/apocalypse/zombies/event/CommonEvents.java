@@ -1,5 +1,6 @@
 package com.apocalypse.zombies.event;
 
+import com.apocalypse.zombies.ApocalypseEscalation;
 import com.apocalypse.zombies.Config;
 import com.apocalypse.zombies.entity.AbstractEliteZombie;
 import com.apocalypse.zombies.horde.HordeManager;
@@ -84,7 +85,13 @@ public final class CommonEvents {
         ZombieEvolution.onSpawn(zombie, level, 0);
     }
 
-    /** Re-applies a saved tier when a zombie is loaded back into the world. */
+    /**
+     * Re-applies a saved tier when a zombie is loaded back into the world, then lines the zombie up
+     * with the current escalation step ({@code ApocalypseEscalation#fortify}).
+     *
+     * <p>两步都是幂等的（固定 UUID 的修饰符，数值没变就跳过），所以区块反复加载既不会叠上去，
+     * 也不会让老僵尸永远停在出生那一档。</p>
+     */
     @SubscribeEvent
     public static void onEntityJoin(EntityJoinLevelEvent event) {
         if (event.getLevel().isClientSide() || !(event.getEntity() instanceof Zombie zombie)
@@ -92,6 +99,7 @@ public final class CommonEvents {
             return;
         }
         ZombieEvolution.refresh(zombie);
+        ApocalypseEscalation.fortify(zombie, ApocalypseEscalation.getStep(zombie.level()));
     }
 
     /** Blood moons lock every bed in the overworld for the whole night. */

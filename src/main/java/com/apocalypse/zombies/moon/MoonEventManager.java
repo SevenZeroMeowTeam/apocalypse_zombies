@@ -1,5 +1,6 @@
 package com.apocalypse.zombies.moon;
 
+import com.apocalypse.zombies.ApocalypseEscalation;
 import com.apocalypse.zombies.Config;
 import com.apocalypse.zombies.client.ClientMoonState;
 import com.apocalypse.zombies.horde.HordeManager;
@@ -101,7 +102,8 @@ public final class MoonEventManager {
             lowerMoon(level, data);
         }
 
-        int expectedEvolution = Math.min(Config.MAX_EVOLUTION_LEVEL.get(),
+        // 进化等级按天数爬到 max_evolution_level 为止；末日肆虐档走到了，上限还会继续往上抬（尸帝 / 尸祖）。
+        int expectedEvolution = Math.min(ApocalypseEscalation.evolutionCap(level),
                 (int) (day / Math.max(1, Config.DAYS_PER_EVOLUTION_LEVEL.get())));
         if (expectedEvolution != data.getEvolutionLevel()) {
             data.setEvolutionLevel(expectedEvolution);
@@ -129,8 +131,8 @@ public final class MoonEventManager {
      * 血月的「主动刷怪」：按 {@code blood_moon_spawn_interval} 节流，在每名玩家周围 20~40 格外
      * 找能站人的位置放 {@code blood_moon_spawn_count} 只僵尸。
      *
-     * <p>刷出来的是原版僵尸 —— 尸潮的进化系统本来就会给它们叠倍率，
-     * 所以血月夜里这些家伙自然比平时凶。</p>
+     * <p>刷出来的怪会吃尸潮进化系统的倍率，所以血月夜里这些家伙自然比平时凶；存活越久
+     * 肆虐档越高，它们还会再硬一点（{@link ApocalypseEscalation}）。</p>
      */
     private static void spawnBloodMoonWave(ServerLevel level) {
         if (!Config.BLOOD_MOON_SPAWN_ENABLED.get()) {
@@ -164,6 +166,8 @@ public final class MoonEventManager {
                 zombie.moveTo(x + 0.5D, y, z + 0.5D, random.nextFloat() * 360.0F, 0.0F);
                 zombie.finalizeSpawn(level, level.getCurrentDifficultyAt(pos),
                         net.minecraft.world.entity.MobSpawnType.EVENT, null, null);
+                // 存活越久血月越凶：按今晚的肆虐档烙上加成（第 0 档什么都不做）。
+                ApocalypseEscalation.enrage(zombie, ApocalypseEscalation.getBloodMoonStep(level));
                 level.addFreshEntity(zombie);
             }
         }
@@ -310,7 +314,8 @@ public final class MoonEventManager {
             start = level.getRandom().nextDouble() < Config.HORDE_ON_OTHER_MOON_CHANCE.get();
         }
         if (start) {
-            HordeManager.start(level, Config.HORDE_WAVES.get());
+            // 血月尸潮的波数随存活天数上涨（见 ApocalypseEscalation）；其余月亮照旧用配置值。
+            HordeManager.start(level, moon.isBloodMoon() ? ApocalypseEscalation.hordeWaves(level) : Config.HORDE_WAVES.get());
         }
     }
 
@@ -342,6 +347,11 @@ public final class MoonEventManager {
             player.connection.send(new ClientboundSetSubtitleTextPacket(
                     Component.translatable(subtitleKey(moon))));
             player.sendSystemMessage(moon.getRiseMessage());
+            // 存活越久血月越凶：第 0 档（旧行为）不提，免得每个血月都多一行废话。
+            int step = ApocalypseEscalation.getBloodMoonStep(level);
+            if (step > 0) {
+                player.sendSystemMessage(Component.translatable("moon.apocalypse_zombies.menace", step));
+            }
             player.playNotifySound(sound, SoundSource.AMBIENT, 1.0F, 1.0F);
         }
     }

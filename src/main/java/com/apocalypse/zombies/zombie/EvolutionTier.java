@@ -7,11 +7,14 @@ import net.minecraft.world.effect.MobEffects;
 import java.util.List;
 
 /**
- * The six rungs a zombie climbs over the course of an apocalypse.
+ * The eight rungs a zombie climbs over the course of an apocalypse.
  *
  * <p>Tier 0 is a plain vanilla zombie. Every rung above it stacks flat attribute bonuses on top of
  * the previous one, widens the follow range and eventually grants permanent potion effects, so a
  * tier 5 warlord is a genuinely dangerous mob rather than a re-skinned zombie.</p>
+ *
+ * <p>Rungs 6 and 7 (emperor / progenitor) only enter play once the apocalypse escalation has raised
+ * the evolution cap past {@code max_evolution_level}; see {@code ApocalypseEscalation#evolutionCap}.</p>
  */
 public enum EvolutionTier {
 
@@ -48,14 +51,36 @@ public enum EvolutionTier {
                     new EffectSpec(MobEffects.FIRE_RESISTANCE, 0),
                     new EffectSpec(MobEffects.DAMAGE_BOOST, 1),
                     new EffectSpec(MobEffects.REGENERATION, 1),
-                    new EffectSpec(MobEffects.DAMAGE_RESISTANCE, 0)));
+                    new EffectSpec(MobEffects.DAMAGE_RESISTANCE, 0))),
+
+    /**
+     * 尸帝 / 尸祖：尸王之上的两阶。它们不在 {@code max_evolution_level} 的默认范围内 —— 只有末日肆虐档
+     * 走到了（{@code escalation.zombie_tier_every_steps}），进化上限才会被抬到这两阶。
+     */
+    EMPEROR(6, "emperor", ChatFormatting.DARK_AQUA,
+            100.0D, 14.0D, 0.30D, 17.0D, 6.5D, 0.62D, 21.0D,
+            1.60F, true, List.of(
+                    new EffectSpec(MobEffects.MOVEMENT_SPEED, 1),
+                    new EffectSpec(MobEffects.FIRE_RESISTANCE, 0),
+                    new EffectSpec(MobEffects.DAMAGE_BOOST, 1),
+                    new EffectSpec(MobEffects.REGENERATION, 2),
+                    new EffectSpec(MobEffects.DAMAGE_RESISTANCE, 0))),
+
+    PROGENITOR(7, "progenitor", ChatFormatting.AQUA,
+            125.0D, 17.0D, 0.33D, 19.0D, 7.5D, 0.70D, 25.0D,
+            1.72F, true, List.of(
+                    new EffectSpec(MobEffects.MOVEMENT_SPEED, 2),
+                    new EffectSpec(MobEffects.FIRE_RESISTANCE, 0),
+                    new EffectSpec(MobEffects.DAMAGE_BOOST, 2),
+                    new EffectSpec(MobEffects.REGENERATION, 2),
+                    new EffectSpec(MobEffects.DAMAGE_RESISTANCE, 1)));
 
     /** A permanent potion effect granted for as long as the zombie holds the tier. */
     public record EffectSpec(MobEffect effect, int amplifier) {
     }
 
     /** Highest tier index that exists. */
-    public static final int MAX_TIER = WARLORD.index;
+    public static final int MAX_TIER = PROGENITOR.index;
 
     private final int index;
     private final String id;

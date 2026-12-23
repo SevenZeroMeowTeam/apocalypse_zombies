@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 
+import com.apocalypse.zombies.ApocalypseEscalation;
 import com.apocalypse.zombies.ApocalypseZombies;
 import com.apocalypse.zombies.Config;
 import com.apocalypse.zombies.entity.GunAttackGoal;
@@ -83,6 +84,8 @@ public final class MobAiEnhanced {
 
     /** 敌对生物追击范围的修饰符 UUID（固定值：用来判断这一只加过没有）。 */
     private static final UUID HOSTILE_RANGE_ID = UUID.fromString("6f1c0a94-4dbe-4f9c-9c1e-0f2a7c3b8d11");
+    /** 末日肆虐档给僵尸加的索敌范围（固定值，同样用来判重）。 */
+    private static final UUID ESCALATION_RANGE_ID = UUID.fromString("6f1c0a94-4dbe-4f9c-9c1e-0f2a7c3b8d21");
     /** 追击速度倍率（1.1.56 起）。 */
     private static final UUID HOSTILE_SPEED_ID = UUID.fromString("6f1c0a94-4dbe-4f9c-9c1e-0f2a7c3b8d14");
 
@@ -152,8 +155,10 @@ public final class MobAiEnhanced {
     private static void enhanceHostile(Monster monster) {
         if (Config.AI_HOSTILE_ENABLED.get()) {
             addOnce(monster.targetSelector, 0, SharedAggroGoal.class,
-                    () -> new SharedAggroGoal(monster, Config.AI_AGGRO_RADIUS.get(),
+                    () -> new SharedAggroGoal(monster, ApocalypseEscalation.aggroRadius(monster),
                             Config.AI_AGGRO_INTERVAL.get()));
+            // 末日肆虐档：僵尸活得越久，索敌范围越远（不走进化天梯的怪拿到的仍是 follow_range）。
+            escalateZombieRange(monster);
             // 优先级 1：夹在「同伴传仇恨」（0）之下、原版玩家（2）/ 村民（3）/ 铁傀儡（3）之上。
             // 原来的 ScentTargetGoal 挂在 0 且 mustSee / mustReach 全 false，会锁着「看得见
             // 够不着」的目标把整张表饿死（站在村民/铁傀儡旁边一动不动那个缺陷），已换成这条。
@@ -192,6 +197,24 @@ public final class MobAiEnhanced {
         }
     }
 
+    /**
+     * 僵尸的索敌范围随末日肆虐档上涨：在 {@code follow_range} 之上每档多几格
+     * （数值见 {@code escalation.ai_follow_range_per_step}）。
+     *
+     * <p>固定 UUID 的加法修饰符，区块反复加载时数值没变就直接跳过 —— 与上面那把追击范围各管各的。</p>
+     */
+    private static void escalateZombieRange(Monster monster) {
+        if (!(monster instanceof Zombie zombie)) {
+            return;
+        }
+        double bonus = ApocalypseEscalation.followRangeBonus(zombie);
+        if (bonus <= 0.0D) {
+            return;
+        }
+        applyModifier(monster, Attributes.FOLLOW_RANGE, ESCALATION_RANGE_ID, "apocalypse_escalation_range",
+                monster.getAttributeBaseValue(Attributes.FOLLOW_RANGE) + bonus);
+    }
+
     private static void enhanceGolem(IronGolem golem) {
         if (!Config.AI_GOLEM_ENABLED.get()) {
             return;
@@ -222,7 +245,8 @@ public final class MobAiEnhanced {
             return;
         }
         boolean bloodMoon = MoonEventManager.getMoonEvent(level).isBloodMoon();
-        double chance = bloodMoon ? Config.AI_DOOR_BREAK_BLOOD_MOON.get() : Config.AI_DOOR_BREAK_CHANCE.get();
+        // 平日 / 血月两档概率，再叠上末日肆虐档的加成（只有走进化天梯的僵尸吃）。
+        double chance = ApocalypseEscalation.doorBreakChance(zombie, bloodMoon);
         if (chance <= 0.0D || zombie.getRandom().nextDouble() >= chance) {
             return;
         }
@@ -256,7 +280,8 @@ public final class MobAiEnhanced {
      * 让别的伤害也能连续命中 —— 那不是必中，那是把玩家变成靶子。</p>
      */
     private static void tickSureHit(Mob mob) {
-        float chance = Config.AI_SURE_HIT_CHANCE.get().floatValue();
+        // 僵尸的必中率随末日肆虐档上涨；骷髅没有档位这一说，拿到的仍是 sure_hit_chance。
+        float chance = (float) ApocalypseEscalation.sureHitChance(mob);
         if (chance <= 0.0F) {
             return;
         }

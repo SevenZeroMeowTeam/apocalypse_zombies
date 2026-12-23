@@ -1,5 +1,6 @@
 package com.apocalypse.zombies.command;
 
+import com.apocalypse.zombies.ApocalypseEscalation;
 import com.apocalypse.zombies.Config;
 import com.apocalypse.zombies.entity.CatGirlCrafting;
 import com.apocalypse.zombies.entity.CatGirlEntity;
@@ -53,6 +54,7 @@ public final class ApocalypseCommand {
                     MoonEventManager.getWorldDay(level),
                     MoonEventManager.getEvolutionLevel(level),
                     EvolutionTier.byIndex(MoonEventManager.getEvolutionLevel(level)).getDisplayName(),
+                    ApocalypseEscalation.getStep(level),
                     HordeManager.isActive()
                             ? Component.translatable("command.apocalypse_zombies.status.horde")
                             : Component.translatable("command.apocalypse_zombies.status.calm")), false);
@@ -78,7 +80,7 @@ public final class ApocalypseCommand {
         root.then(Commands.literal("horde")
                 .then(Commands.literal("start")
                         .executes(context -> startHorde(context.getSource(), Config.HORDE_WAVES.get()))
-                        .then(Commands.argument("waves", IntegerArgumentType.integer(1, 12))
+                        .then(Commands.argument("waves", IntegerArgumentType.integer(1, HordeManager.MAX_WAVES))
                                 .executes(context -> startHorde(context.getSource(),
                                         IntegerArgumentType.getInteger(context, "waves")))))
                 .then(Commands.literal("stop").executes(context -> {
