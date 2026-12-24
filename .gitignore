@@ -71,3 +71,9 @@ __pycache__/
 # tools/*_build.py 的 write_or_backup 会在产物旁留 *.bak；
 # build.gradle 已把它们排除出 jar，这里也不进仓库。
 *.bak
+
+# ===== 从资源树里移出来的工具状态（不是模组内容） =====
+# 见 tools/check_skyfall.py 的 [11] 段与 build.gradle 的点号排除：这些是本机 AI 工具的
+# 会话状态 / 更新锁，被误放进 src/main/resources 过，这里留档但不进仓库、不进 jar。
+/.stray-from-resources/
+/.mimosa/

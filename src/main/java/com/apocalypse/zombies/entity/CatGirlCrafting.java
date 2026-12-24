@@ -28,6 +28,9 @@ import net.minecraft.world.level.Level;
 import net.minecraft.core.registries.BuiltInRegistries;
 
 import com.mojang.logging.LogUtils;
+import net.minecraftforge.event.AddReloadListenerEvent;
+import net.minecraftforge.event.server.ServerStoppingEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
 import org.slf4j.Logger;
 
 import java.util.ArrayDeque;
@@ -57,9 +60,14 @@ import java.util.Set;
  * （{@link #makeInto}）：缺木棍就劈木板、缺木板就劈原木、缺锭就烧矿。缺什么补什么、
  * 绝不多囤（她一共只有 9 格）。</p>
  *
- * <p>白名单分两层，别混：{@link #isHerCraftable} 是「能卖给你的成品」（装备类），
- * {@link #isHerMaterial} 是「为了做装备而自己产出的中间材料」，对外统一走
- * {@link #isHerMakeable}。没有第二层她就永远缺料。</p>
+ * <p><b>她做得出来什么</b>（{@link #isHerMakeable}）= <b>当前服务器配方表里有合成配方能做出的任何东西</b>
+ * —— 原版的工作台、火把、床，别的模组的锅碗瓢盆，本模组的枪械与协议核心都算，料够就接单。
+ * 另有两层只管她「自己主动做什么」，与接单范围是两回事，别混：{@link #isHerCraftable} 是她会
+ * 自己动手做来补货的成品（装备类），{@link #isHerMaterial} 是为了做装备她得先自己做出来的中间材料
+ * （木板、木棍、锭……）。没有第二层她就永远缺料。</p>
+ *
+ * <p><b>配方图跟着服务器走</b>：{@link #ensureGraph} 的缓存按当前配方表建，关服或重载数据包时
+ * 由 {@link #register} 挂上的两个事件调 {@link #invalidate()} 清掉，下次用到按新表重建。</p>
  */
 public final class CatGirlCrafting {
 
@@ -116,12 +124,30 @@ public final class CatGirlCrafting {
     /** 她自己会做出来的中间材料 id 集合。 */
     private static Set<String> materialIds;
 
-    /** 配方表变了（数据包重载）就清缓存。 */
+    /** 配方表变了（数据包重载 / 换了一局）就清缓存。 */
     public static synchronized void invalidate() {
         gearRecipes = null;
         craftByOutput = null;
         smeltByOutput = null;
         materialIds = null;
+    }
+
+    /** 主类构造里调用：把本类挂到 FORGE 总线上（静态 {@code @SubscribeEvent} 处理器），让配方图跟着服务器走。 */
+    public static void register() {
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(CatGirlCrafting.class);
+    }
+
+    /** 关服 / 退出世界：配方图里存的是这一局的配方对象，带着进下一局就错了 —— 清掉，下一局按新表重建。 */
+    @SubscribeEvent
+    public static void onServerStopping(ServerStoppingEvent event) {
+        invalidate();
+        LAST_RUN.clear(); // 自动制作的节拍时间戳也是上一局的 gameTime
+    }
+
+    /** 重载数据包：配方表马上要换内容，旧图作废。 */
+    @SubscribeEvent
+    public static void onAddReloadListeners(AddReloadListenerEvent event) {
+        invalidate();
     }
 
     /**
@@ -193,8 +219,8 @@ public final class CatGirlCrafting {
         smeltByOutput = bySmelt;
         gearRecipes = List.copyOf(gear);
         materialIds = Set.copyOf(mats);
-        LOGGER.info("[cat_girl] 配方图：成品配方 {} 条 / 中间材料 {} 种（含只能烧出来的）",
-                gearRecipes.size(), materialIds.size());
+        LOGGER.info("[cat_girl] 配方图：合成配方 {} 条 → 她会主动做的成品 {} 条 / 中间材料 {} 种（含只能烧出来的）",
+                byOut.values().stream().mapToInt(List::size).sum(), gearRecipes.size(), materialIds.size());
     }
 
     private static String idOf(ItemStack stack) {
@@ -217,7 +243,7 @@ public final class CatGirlCrafting {
 
     // ------------------------------------------------------------ 白名单
 
-    /** 她「该卖」的成品：装备类。 */
+    /** 她会<b>自己动手</b>做来补货的成品：装备类。自动制作、想不想去合成台、烧什么，都只看这一层。 */
     public static boolean isHerCraftable(ItemStack result) {
         if (result.isEmpty()) {
             return false;
@@ -238,11 +264,21 @@ public final class CatGirlCrafting {
     }
 
     /**
-     * 她做得出来的东西 = 成品装备 ∪ 中间材料。
+     * 她做得出来的东西 = <b>当前配方表里有合成配方能做出的东西</b>（任何产物），加上她自己的
+     * 装备成品与中间材料。
      * <p>「手上有没有料」是另一回事，由 {@link #craftOrder} / {@link #makeInto} 判定。</p>
      */
     public static boolean isHerMakeable(ItemStack stack) {
-        return isHerCraftable(stack) || isHerMaterial(stack);
+        return isHerCraftable(stack) || isHerMaterial(stack) || hasRecipeFor(stack);
+    }
+
+    /**
+     * 当前服务器的配方表里，有没有一条合成配方能做出这件东西。
+     * 要先 {@link #ensureGraph}；表还没建时按「没有」算。只认产物固定的配方 ——
+     * 修复、旗帜图案、附魔书复制那类「产物由原料决定」的特殊配方没有固定产物，不在此列。
+     */
+    public static boolean hasRecipeFor(ItemStack stack) {
+        return !stack.isEmpty() && craftByOutput != null && craftByOutput.containsKey(idOf(stack));
     }
 
     private static int desiredCount(ItemStack result) {
@@ -673,7 +709,7 @@ public final class CatGirlCrafting {
             }
             String id = BuiltInRegistries.ITEM.getKey(result.getItem()).toString();
             boolean furnaceOnly = smeltByOutput != null && smeltByOutput.containsKey(id)
-                    && recipeFor(level, result) == null;
+                    && recipesFor(level, result).isEmpty();
             if (furnaceOnly) {
                 wantFurnace = true;
             } else if (com.apocalypse.zombies.Config.CAT_GIRL_AUTO_CRAFT.get()) {
@@ -697,31 +733,34 @@ public final class CatGirlCrafting {
             return Result.nothing();
         }
         ensureGraph(level);
-        CraftingRecipe recipe = recipeFor(level, wanted);
-        if (recipe == null) {
+        List<CraftingRecipe> recipes = recipesFor(level, wanted);
+        if (recipes.isEmpty()) {
             return new Result(Status.NO_RECIPE, ItemStack.EMPTY, 0, 0, "");
         }
         SimpleContainer goods = cat.getGoods();
         RegistryAccess access = level.registryAccess();
         TransientCraftingContainer grid = grid();
-        ItemStack produced = ItemStack.EMPTY;
-        int made = 0;
-        for (int i = 0; i < count; i++) {
+        for (CraftingRecipe recipe : recipes) {
             int[] used = layOut(recipe, goods, level, grid);
-            if (used == null && i == 0) {
-                fillMissing(cat, level, recipe, grid);
+            if (used == null) {
+                fillMissing(cat, level, recipe, grid); // 缺料：她自己先把材料做出来
                 used = layOut(recipe, goods, level, grid);
             }
-            if (used == null) {
-                break;
+            ItemStack produced = ItemStack.EMPTY;
+            int made = 0;
+            for (int i = 0; i < count && used != null; i++) {
+                ItemStack product = recipe.assemble(grid, access).copy();
+                consume(goods, used);
+                deliver(cat, level, product);
+                produced = product.copy();
+                made += product.getCount();
+                used = i + 1 < count ? layOut(recipe, goods, level, grid) : null;
             }
-            ItemStack product = recipe.assemble(grid, access).copy();
-            consume(goods, used);
-            deliver(cat, level, product);
-            produced = product.copy();
-            made += product.getCount();
+            if (made > 0) {
+                return new Result(Status.OK, produced, made, 0, "");
+            }
         }
-        return made > 0 ? new Result(Status.OK, produced, made, 0, "") : Result.nothing();
+        return Result.nothing();
     }
 
     /**
@@ -751,22 +790,26 @@ public final class CatGirlCrafting {
 
     // ------------------------------------------------------------ 订做（玩家点单）
 
-    /** 玩家要的那件东西的配方 —— 按产物 id 找。 */
-    private static CraftingRecipe recipeFor(ServerLevel level, ItemStack wanted) {
+    /**
+     * 玩家要的那件东西的<b>全部</b>合成配方 —— 按产物 id 找。她会主动做的成品排在最前；
+     * 同一件产物有好几条配方时（木板按木种各一条、铜镐有普通木棍版与短木棍版、火把有本模组版与原版版）
+     * 全部返回，由调用方逐条去摆 —— 只认第一条的话，手里是桦木原木就永远劈不出木板。
+     */
+    private static List<CraftingRecipe> recipesFor(ServerLevel level, ItemStack wanted) {
         ensureGraph(level);
         ItemStack one = wanted.copyWithCount(1);
+        List<CraftingRecipe> out = new ArrayList<>();
         for (CraftingRecipe recipe : gearRecipes) {
             if (ItemStack.isSameItem(recipe.getResultItem(level.registryAccess()), one)) {
-                return recipe;
+                out.add(recipe);
             }
         }
-        // 中间材料、以及白名单外的（玩家点了一根木棍）也接单：按产物 id 在整张表里找
         for (CraftingRecipe recipe : level.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING)) {
-            if (ItemStack.isSameItem(recipe.getResultItem(level.registryAccess()), one)) {
-                return recipe;
+            if (!out.contains(recipe) && ItemStack.isSameItem(recipe.getResultItem(level.registryAccess()), one)) {
+                out.add(recipe);
             }
         }
-        return null;
+        return out;
     }
 
     /** 按物品 id 找配方（命令用；白名单外也接单）。 */
@@ -788,8 +831,8 @@ public final class CatGirlCrafting {
             return new Result(Status.NO_RECIPE, ItemStack.EMPTY, 0, 0, "");
         }
         ensureGraph(level);
-        CraftingRecipe recipe = recipeFor(level, wanted);
-        if (recipe == null) {
+        List<CraftingRecipe> recipes = recipesFor(level, wanted);
+        if (recipes.isEmpty()) {
             return new Result(Status.NO_RECIPE, ItemStack.EMPTY, 0, 0, "");
         }
         SimpleContainer goods = cat.getGoods();
@@ -806,27 +849,33 @@ public final class CatGirlCrafting {
         ItemStack produced = ItemStack.EMPTY;
         int made = 0;
         int roundsDone = 0;
-        for (int i = 0; i < rounds; i++) {
+        for (CraftingRecipe recipe : recipes) {
+            // 同一件产物的几条配方逐条试：这一条料对不上（比如手柄要的是另一种棍、木板要的是另一种木头）
+            // 就换下一条 —— 只要有一条摆得出来就不算缺料。
             int[] used = layOut(recipe, goods, level, grid);
-            if (used == null && i == 0) {
+            if (used == null) {
                 fillMissing(cat, level, recipe, grid); // 缺料：她自己先把材料做出来
                 used = layOut(recipe, goods, level, grid);
             }
-            if (used == null) {
-                break;
+            for (int i = 0; i < rounds && used != null; i++) {
+                ItemStack product = recipe.assemble(grid, access).copy();
+                consume(goods, used);
+                produced = product.copy();
+                made += product.getCount();
+                roundsDone++;
+                ItemStack give = product.copy();
+                if (!payer.getInventory().add(give)) {
+                    payer.drop(give, false);
+                }
+                used = i + 1 < rounds ? layOut(recipe, goods, level, grid) : null;
             }
-            ItemStack product = recipe.assemble(grid, access).copy();
-            consume(goods, used);
-            produced = product.copy();
-            made += product.getCount();
-            roundsDone++;
-            ItemStack give = product.copy();
-            if (!payer.getInventory().add(give)) {
-                payer.drop(give, false);
+            if (roundsDone > 0) {
+                break;
             }
         }
         if (roundsDone == 0) {
-            return new Result(Status.NO_MATERIALS, ItemStack.EMPTY, 0, 0, describeGap(recipe, goods));
+            return new Result(Status.NO_MATERIALS, ItemStack.EMPTY, 0, 0,
+                    describeGap(recipes.get(0), goods));
         }
         int paid = fee * roundsDone;
         if (paid > 0) {

@@ -100,6 +100,8 @@ public class ApocalypseZombies {
         // 天陨终端索引（按维度登记已加载的终端，供遥控器判定「附近有没有可用终端」；
         // 同时在 ServerStoppingEvent 里清表，避免旧世界坐标带到新世界）。
         com.apocalypse.zombies.orbital.terminal.SkyfallTerminalManager.register();
+        // 猫耳娘的配方图缓存：关服 / 重载数据包时清掉，她的制作范围才真的跟着「当前合成表」走。
+        com.apocalypse.zombies.entity.CatGirlCrafting.register();
 
         LOGGER.info("Apocalypse Zombies loaded: the night is no longer yours.");
     }

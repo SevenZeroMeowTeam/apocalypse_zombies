@@ -399,6 +399,21 @@ def main():
         digest = hashlib.sha256(fh.read()).hexdigest()
     print('  sha256 %s  (%d bytes)' % (digest, os.path.getsize(jar)))
 
+    print('\n[11] 包体洁净（工具状态文件不许混进出货包）')
+    # 教训：某 AI 工具的 .dsh-ops-update-*.lock 从 10-20 起一直躺在 lang/ 与 shaders/core/ 里，
+    # 每个出货包都带着它走；这次又在 data/ 下发现 .mimosa/ 的会话状态（里面是 session id）。
+    # 资源树里的点文件对 Forge 全是噪音，还会把本机路径 / 会话号发进公网包，所以一并拦掉。
+    stray = sorted(n for n in names if os.path.basename(n.rstrip('/')).startswith('.'))
+    report(not stray, 'jar 内无点号杂项', stray[:3] if stray else '干净')
+    src_stray = []
+    for base, dirs, files in os.walk(os.path.join(ROOT, 'src', 'main', 'resources')):
+        for x in dirs + files:
+            if x.startswith('.'):
+                src_stray.append(os.path.relpath(os.path.join(base, x), ROOT).replace('\\', '/'))
+        dirs[:] = [d for d in dirs if not d.startswith('.')]
+    report(not src_stray, '资源树 src/main/resources 无工具状态目录 / 锁文件',
+           src_stray[:3] if src_stray else '干净')
+
     print()
     if FAILS:
         print('RESULT: FAIL (%d) — %s' % (len(FAILS), '; '.join(FAILS[:3])))

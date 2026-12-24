@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """猫耳娘配方表自动同步器。
 
-把「游戏里能做的所有东西」抽出来，归一化成一张配方表，写进猫耳娘自己的文件：
+把「她在当前整合包里做得出来的所有东西」抽出来，归一化成一张配方表，写进猫耳娘自己的文件：
 
     art/cat_girl/recipes_all.json          主表（带来源 jar，供审计与 diff）
     art/cat_girl/recipes_summary.md        人看的汇总（按模组 / 类型计数）
@@ -17,6 +17,20 @@
 
 只认真正的配方文件：路径必须形如 data/<命名空间>/recipes/*.json。
 advancements/recipes/（进度）与 datapacks/bundle/（实验数据包）都会被排除。
+
+**进表的判定**（她只能做「工作台 + 炉子」做得出来的东西，别的都是接不了的单）：
+  1. 类型白名单：`crafting_shaped` / `crafting_shapeless` / 四种烧制。切菜板、石切台、
+     农夫乐事的锅、研究台、Create 的灌注机这些**机器配方一律不进** —— 要的那台机器
+     方块她既造不出来也采不到，留在表里等于让她接做不了的单。
+  2. 配方带的 `conditions` 按当前实例判定（`forge:mod_loaded` 查各 jar 的 modId），
+     不成立的剔掉 —— 外家模组那些「兼容 Create / 兼容硬核生存」的联动配方就是这么混进来的。
+  3. 材料或产物引用了**未安装命名空间**的物品（如 `hcsurvival:short_stick`、`comforts:*`）
+     的配方剔掉：生存里永远凑不齐。
+  4. 材料里有屏障 / 基岩 / 刷怪笼那类**生存拿不到的技术方块**（外家模组惯用的「假配方」写法）
+     的配方剔掉。
+  5. 产物不固定（`result` 解析不出来）或材料解析不出来（`?`）的剔掉，别让她猜。
+
+被剔掉的条数与原因写进 `counts.skipped`（汇总 md 里有清单），审计就看它。
 
 用法：
     py tools/cat_girl_recipes_sync.py            # 同步并写文件
@@ -79,6 +93,127 @@ BAD_NS = {'advancements', 'datapacks'}
 
 MAX_INGREDIENTS = 12  # 超过这个数只记前 12 个 + 省略号（防爆表）
 
+# 她做得出来的只有「工作台合成」和「炉子烧制」两类。其余配方要的是机器方块
+# （切菜板 / 石切台 / 农夫乐事的锅 / 研究台 / Create 灌注机……），她既造不出
+# 那台机器也采不到，留在表里就是让她接一单做不出来的活。
+CRAFT_TYPES = {'minecraft:crafting_shaped', 'minecraft:crafting_shapeless'}
+COOK_TYPES = {'minecraft:smelting', 'minecraft:blasting',
+              'minecraft:smoking', 'minecraft:campfire_cooking'}
+KEPT_TYPES = CRAFT_TYPES | COOK_TYPES
+
+# 生存里根本拿不到的技术方块 / 创造物品。外家模组（硬核生存那类）禁用配方时惯用
+# 「1 个屏障」当材料，摆上真材料也永远没有产物；这些配方不进她的表。
+UNCOLLECTABLE = {
+    'minecraft:barrier', 'minecraft:bedrock', 'minecraft:command_block',
+    'minecraft:chain_command_block', 'minecraft:repeating_command_block',
+    'minecraft:structure_block', 'minecraft:structure_void', 'minecraft:jigsaw',
+    'minecraft:light', 'minecraft:spawner', 'minecraft:end_portal',
+    'minecraft:end_portal_frame', 'minecraft:fire', 'minecraft:soul_fire',
+    'minecraft:lava', 'minecraft:water', 'minecraft:frosted_ice',
+    'minecraft:infested_stone', 'minecraft:infested_cobblestone',
+    'minecraft:infested_deepslate', 'minecraft:glowing_obsstone',
+    'minecraft:budding_amethyst', 'minecraft:creaking_heart',
+    'minecraft:debug_stick', 'minecraft:knowledge_book',
+}
+
+# jar 里 META-INF/mods.toml 的 modId（conditions 判 mod_loaded 要用真 modid，不是命名空间）
+MODID_RE = re.compile(r'modId\s*=\s*"([^"]+)"')
+
+
+def _entry_refs(entry: dict):
+    """把归一化后的材料串与产物拆成 (物品 id, 命名空间) 两个集合。
+
+    只用整串去判会误伤：`minecraft:fire` 是 `minecraft:fire_charge` 的子串，
+    一条正常配方会被当成「用了拿不到的方块」。所以先按 xN 后缀与 [A|B] 分支拆开，
+    再逐段精确比对。
+    """
+    items = set()
+    ns = set()
+    parts = []
+    for token in list(entry['in']) + [entry['out']]:
+        parts += token.replace('[', ' ').replace(']', ' ').split()
+    for part in parts:
+        part = part.strip()
+        if not part or part == '?':
+            continue
+        if part.startswith('#'):
+            m = re.match(r'^#([a-z0-9_.-]+):', part)
+            if m:
+                ns.add(m.group(1))
+            continue
+        if part.startswith('fluid:'):
+            m = re.match(r'^fluid:([a-z0-9_.-]+):', part)
+            if m:
+                ns.add(m.group(1))
+            continue
+        m = re.match(r'^([a-z0-9_.-]+):([a-z0-9_./-]+?)(?:x([0-9]+))?$', part)
+        if not m:
+            continue
+        items.add('%s:%s' % (m.group(1), m.group(2)))
+        ns.add(m.group(1))
+    return items, ns
+
+
+def condition_ok(raw, modids: set) -> bool:
+    """按当前实例判定配方的 forge 条件；认不得的条件类型一律放行（看不懂就别剔）。"""
+    conds = raw.get('conditions')
+    if not isinstance(conds, list):
+        return True
+    return all(_one_ok(c, modids) for c in conds)
+
+
+def _one_ok(cond, modids: set) -> bool:
+    if not isinstance(cond, dict):
+        return True
+    ctype = str(cond.get('type', ''))
+    if ctype == 'forge:mod_loaded':
+        return str(cond.get('modid')) in modids
+    if ctype == 'forge:not':
+        return not _one_ok(cond.get('value'), modids)
+    if ctype == 'forge:and':
+        return all(_one_ok(c, modids) for c in cond.get('values', []))
+    if ctype == 'forge:or':
+        return any(_one_ok(c, modids) for c in cond.get('values', []))
+    if ctype in ('forge:always', 'forge:true'):
+        return True
+    if ctype in ('forge:never', 'forge:false'):
+        return False
+    # item_exists / tag_empty 之类要真注册表，静态判不了 —— 保守放行，
+    # 引用了未安装命名空间的材料会被后面的命名空间判定兜住。
+    return True
+
+
+def harvest(raw, recipe_id: str, source: str, out: list, stats: dict,
+            namespaces: set, modids: set) -> bool:
+    """一条原始配方 → 要么进表（写进 out，返回 True），要么被记名剔掉。"""
+    rtype = str(raw.get('type', '?'))
+    if rtype not in KEPT_TYPES:
+        stats['type'][rtype] += 1
+        return False
+    if not condition_ok(raw, modids):
+        stats['conditions'][source] += 1
+        return False
+    entry = normalize(recipe_id, source, raw)
+    if entry['out'].startswith('?'):
+        stats['no_output'][rtype] += 1
+        return False
+    items, refs = _entry_refs(entry)
+    unknown = {ns for ns in refs if ns not in namespaces}
+    if unknown:
+        stats['unknown_namespace'][source] += 1
+        stats['unknown_items'].update(sorted(unknown))
+        return False
+    blocked = items & UNCOLLECTABLE
+    if blocked:
+        stats['uncollectable'][source] += 1
+        stats['uncollectable_items'].update(sorted(blocked))
+        return False
+    if '?' in entry['in']:
+        stats['unparsed'][rtype] += 1
+        return False
+    out.append(entry)
+    return True
+
 
 def _norm_ingredient(node) -> str:
     """把配方里的一个材料写成紧凑字符串：物品 id、#标签 id，或 [A|B] 二选一。"""
@@ -98,6 +233,10 @@ def _norm_ingredient(node) -> str:
             return '[' + '|'.join(str(x) for x in node['items']) + ']'
         if 'ingredient' in node:
             return _norm_ingredient(node['ingredient'])
+        if 'fluidTag' in node:      # Create / 农夫乐事那类机器配方的流体料
+            return '#' + str(node['fluidTag'])
+        if 'fluid' in node:
+            return 'fluid:' + str(node['fluid'])
         return '?'
     return '?'
 
@@ -161,7 +300,7 @@ def normalize(recipe_id: str, source: str, raw: dict) -> dict:
     return {'id': recipe_id, 'src': source, 'type': rtype, 'out': out, 'in': ing}
 
 
-def collect_from_zip(path: Path, source: str, out: list) -> int:
+def collect_from_zip(path: Path, source: str, out: list, ctx: dict) -> int:
     n = 0
     try:
         with zipfile.ZipFile(path) as z:
@@ -175,14 +314,15 @@ def collect_from_zip(path: Path, source: str, out: list) -> int:
                     continue
                 if not isinstance(raw, dict):
                     continue
-                out.append(normalize('%s:%s' % (m.group(1), m.group(2)), source, raw))
-                n += 1
+                if harvest(raw, '%s:%s' % (m.group(1), m.group(2)), source, out,
+                           ctx['stats'], ctx['namespaces'], ctx['modids']):
+                    n += 1
     except zipfile.BadZipFile:
         pass
     return n
 
 
-def collect_from_dir(base: Path, source: str, out: list) -> int:
+def collect_from_dir(base: Path, source: str, out: list, ctx: dict) -> int:
     n = 0
     if not base.is_dir():
         return 0
@@ -199,25 +339,69 @@ def collect_from_dir(base: Path, source: str, out: list) -> int:
             continue
         if not isinstance(raw, dict):
             continue
-        out.append(normalize('%s:%s' % (m.group(1), m.group(2)), source, raw))
-        n += 1
+        if harvest(raw, '%s:%s' % (m.group(1), m.group(2)), source, out,
+                   ctx['stats'], ctx['namespaces'], ctx['modids']):
+            n += 1
     return n
 
 
+def discover_refs(client_jar: Path, mods_dir: Path, dev_data: Path):
+    """当前实例真正装了哪些东西：命名空间（材料引用查它）+ modId（conditions 查它）。
+
+    命名空间取 jar 里 data/ 与 assets/ 下的目录名，modId 取 META-INF/mods.toml。
+    两者不完全等价（一个 jar 可能注册多个 modId / 命名空间），各查各的那一份。
+    """
+    namespaces = {'minecraft', 'forge', 'neoforge', 'c'}
+    modids = {'minecraft', 'forge', 'neoforge', 'apocalypse_zombies'}
+    jars = [client_jar]
+    if mods_dir.is_dir():
+        jars += sorted(p for p in mods_dir.glob('*.jar')
+                       if not p.name.lower().startswith('apocalypse_zombies-'))
+    for jar in jars:
+        if not jar.is_file():
+            continue
+        try:
+            with zipfile.ZipFile(jar) as z:
+                names = z.namelist()
+                for name in names:
+                    m = re.match(r'^(?:data|assets)/([^/]+)/', name)
+                    if m:
+                        namespaces.add(m.group(1))
+                for name in names:
+                    if name != 'META-INF/mods.toml':
+                        continue
+                    try:
+                        modids.update(MODID_RE.findall(z.read(name).decode('utf-8', 'replace')))
+                    except Exception:
+                        pass
+        except (zipfile.BadZipFile, OSError):
+            continue
+    if dev_data.is_dir():
+        for d in dev_data.iterdir():
+            if d.is_dir():
+                namespaces.add(d.name)
+    return namespaces, modids
+
+
 def build(client_jar: Path, mods_dir: Path, dev_data: Path):
+    namespaces, modids = discover_refs(client_jar, mods_dir, dev_data)
+    stats = {k: Counter() for k in ('type', 'conditions', 'unknown_namespace',
+                                    'unknown_items', 'uncollectable',
+                                    'uncollectable_items', 'no_output', 'unparsed')}
+    ctx = {'stats': stats, 'namespaces': namespaces, 'modids': modids}
     recipes: list[dict] = []
     per_source: dict[str, int] = {}
 
     if client_jar.is_file():
-        per_source['minecraft (client.jar)'] = collect_from_zip(client_jar, 'minecraft', recipes)
+        per_source['minecraft (client.jar)'] = collect_from_zip(client_jar, 'minecraft', recipes, ctx)
     for jar in sorted(mods_dir.glob('*.jar')) if mods_dir.is_dir() else []:
         if jar.name.lower().startswith('apocalypse_zombies-'):
             # 本模组以开发目录为准：实例里那份可能还是旧版本，先到会顶掉新配方
             continue
-        c = collect_from_zip(jar, jar.name, recipes)
+        c = collect_from_zip(jar, jar.name, recipes, ctx)
         if c:
             per_source[jar.name] = c
-    c = collect_from_dir(dev_data, 'apocalypse_zombies (dev)', recipes)
+    c = collect_from_dir(dev_data, 'apocalypse_zombies (dev)', recipes, ctx)
     if c:
         per_source['apocalypse_zombies (dev)'] = c
 
@@ -253,6 +437,17 @@ def build(client_jar: Path, mods_dir: Path, dev_data: Path):
             'by_namespace': dict(sorted(by_ns.items())),
             'by_type': dict(sorted(by_type.items())),
             'duplicate_ids': sorted(set(dupes)),
+            'skipped': {
+                'not_workbench_or_furnace': sum(stats['type'].values()),
+                'conditions_unsatisfied': sum(stats['conditions'].values()),
+                'uninstalled_namespace': sum(stats['unknown_namespace'].values()),
+                'uncollectable_ingredient': sum(stats['uncollectable'].values()),
+                'no_fixed_output': sum(stats['no_output'].values()),
+                'unparsed_ingredient': sum(stats['unparsed'].values()),
+                'by_type': dict(stats['type'].most_common(40)),
+                'uninstalled_refs': dict(stats['unknown_items'].most_common(40)),
+                'uncollectable_refs': dict(stats['uncollectable_items'].most_common(20)),
+            },
         },
         'recipes': table,
     }
@@ -287,6 +482,31 @@ def write_summary(payload: dict) -> None:
     if c['duplicate_ids']:
         lines += ['', '## 重名 id（多个模组抢同一个 id，先到先得）', '']
         lines += ['- `%s`' % x for x in c['duplicate_ids'][:40]]
+    s = c.get('skipped', {})
+    lines += [
+        '',
+        '## 剔掉的条目（她做不了，所以不进表）',
+        '',
+        '| 原因 | 条数 |',
+        '|---|---|',
+        '| 要机器方块（切菜板 / 石切台 / 锅 / 研究台 / 灌注机…） | %d |' % s.get('not_workbench_or_furnace', 0),
+        '| 配方条件在当前实例不成立（`mod_loaded` 未安装） | %d |' % s.get('conditions_unsatisfied', 0),
+        '| 材料 / 产物引用未安装模组的物品 | %d |' % s.get('uninstalled_namespace', 0),
+        '| 材料是生存拿不到的技术方块（屏障 / 基岩…） | %d |' % s.get('uncollectable_ingredient', 0),
+        '| 产物不固定（修复 / 染色 / 复制那类特殊配方） | %d |' % s.get('no_fixed_output', 0),
+        '| 材料解析不出来 | %d |' % s.get('unparsed_ingredient', 0),
+        '',
+    ]
+    if s.get('by_type'):
+        lines += ['被剔的机器配方类型（前 12）：' + ', '.join(
+            '`%s`×%d' % (k, v) for k, v in list(s['by_type'].items())[:12]), '']
+    if s.get('uninstalled_refs'):
+        lines += ['引用了未安装命名空间（前 12）：' + ', '.join(
+            '`%s`×%d' % (k, v) for k, v in list(s['uninstalled_refs'].items())[:12]), '']
+        lines.append('')
+    if s.get('uncollectable_refs'):
+        lines += ['命中生存拿不到的技术方块：' + ', '.join(
+            '`%s`×%d' % (k, v) for k, v in s['uncollectable_refs'].items()) , '']
     lines.append('')
     SUMMARY.parent.mkdir(parents=True, exist_ok=True)
     SUMMARY.write_text('\n'.join(lines), encoding='utf-8')
@@ -350,6 +570,13 @@ def main() -> int:
                  c['per_source'].get('apocalypse_zombies (dev)', 0),
                  payload['digest'],
                  '(与上次相同，无变化)' if old_digest == payload['digest'] else '(较上次有变化，已更新)'))
+        s = c['skipped']
+        print('  剔掉 %d 条做不了的：机器配方 %d / 未安装模组物品 %d / 条件不成立 %d / '
+              '技术方块 %d / 产物不固定 %d / 解析不出 %d'
+              % (s['not_workbench_or_furnace'] + s['uninstalled_namespace'] + s['conditions_unsatisfied']
+                 + s['uncollectable_ingredient'] + s['no_fixed_output'] + s['unparsed_ingredient'],
+                 s['not_workbench_or_furnace'], s['uninstalled_namespace'], s['conditions_unsatisfied'],
+                 s['uncollectable_ingredient'], s['no_fixed_output'], s['unparsed_ingredient']))
         print('  主表   %s' % MASTER.relative_to(ROOT))
         print('  装机表 %s' % SHIPPED.relative_to(ROOT))
         print('  汇总   %s' % SUMMARY.relative_to(ROOT))

@@ -57,12 +57,18 @@ public final class CatGirlAiPrompt {
                     "{\"reply\":\"主人好呀！我不累，想让我干点什么？\",\"action\":\"none\",\"job\":\"\",\"item\":\"\",\"count\":0}"}
     );
 
-    /** 玩家话里的中文关键词 → 配方表里的英文片段。 */
+    /**
+     * 玩家话里的中文关键词 → 配方表里的英文片段（按产物 id 模糊查）。
+     *
+     * <p>她接单的范围是「当前合成表里有配方的东西」，所以除了装备，这里还要把常见的日用品和
+     * 本模组的枪械 / 天陨物品也认出来 —— 候选列表里没有的东西，小模型就不敢报。</p>
+     */
     private static final Map<String, String[]> HINTS = Map.ofEntries(
             Map.entry("镐", new String[]{"pickaxe"}),
             Map.entry("斧", new String[]{"_axe"}),
             Map.entry("剑", new String[]{"sword"}),
             Map.entry("弓", new String[]{"bow"}),
+            Map.entry("弩", new String[]{"crossbow"}),
             Map.entry("箭", new String[]{"arrow"}),
             Map.entry("盾", new String[]{"shield"}),
             Map.entry("锹", new String[]{"shovel"}),
@@ -80,7 +86,29 @@ public final class CatGirlAiPrompt {
             Map.entry("木板", new String[]{"planks"}),
             Map.entry("木棍", new String[]{"stick"}),
             Map.entry("圆石", new String[]{"cobblestone"}),
-            Map.entry("锭", new String[]{"ingot"})
+            Map.entry("锭", new String[]{"ingot"}),
+            // 日用品：放开制作范围后她也能做这些
+            Map.entry("火把", new String[]{"torch"}),
+            Map.entry("工作台", new String[]{"crafting_table"}),
+            Map.entry("熔炉", new String[]{"furnace"}),
+            Map.entry("箱子", new String[]{"chest"}),
+            Map.entry("床", new String[]{"_bed"}),
+            Map.entry("梯子", new String[]{"ladder"}),
+            Map.entry("纸", new String[]{"paper"}),
+            Map.entry("书", new String[]{"book"}),
+            Map.entry("玻璃", new String[]{"glass"}),
+            // 本模组的枪械与天陨物品
+            Map.entry("狙击", new String[]{"awm", "kar98k", "mosin_nagant", "win94"}),
+            Map.entry("步枪", new String[]{"kar98k", "mosin_nagant", "m1_garand", "rsc_1917"}),
+            Map.entry("霰弹", new String[]{"s686", "colt_1878"}),
+            Map.entry("冲锋枪", new String[]{"uzi", "ump45"}),
+            Map.entry("枪", new String[]{"awm", "kar98k", "mosin_nagant", "win94", "m1_garand", "rsc_1917",
+                    "s686", "colt_1878", "uzi", "ump45", "crossbow"}),
+            Map.entry("核心", new String[]{"skyfall_core"}),
+            Map.entry("协议", new String[]{"skyfall_core"}),
+            Map.entry("终端", new String[]{"skyfall_terminal"}),
+            Map.entry("遥控", new String[]{"orbital_strike_remote"}),
+            Map.entry("尸壤", new String[]{"corpse_soil"})
     );
 
     /** 兜底候选：玩家没提任何能认出关键词时，给她手边最有用的几样（含最基础的材料）。 */
@@ -102,8 +130,8 @@ public final class CatGirlAiPrompt {
      * <p>三条来源：玩家直接打的 id（校验过存在）、中文关键词映射、兜底清单 ——
      * 全部再过一遍 {@link CatGirlCrafting#isHerMakeable} 和配方表存在性。</p>
      *
-     * <p>{@code level} 给上才认识「中间材料」（木板 / 木棍 / 锭）；为 {@code null} 时只认成品装备。
-     * 小模型得先看见 id 才敢报，所以候选里没有的东西等于不存在。</p>
+     * <p>{@code level} 给上才按<b>当前服务器的合成表</b>认东西（有合成配方的都算）；
+     * 为 {@code null} 时只认成品装备。小模型得先看见 id 才敢报，所以候选里没有的东西等于不存在。</p>
      */
     public static List<String> candidates(String text, ServerLevel level) {
         Set<String> out = new LinkedHashSet<>();

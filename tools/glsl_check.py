@@ -26,6 +26,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SHADER_DIR = ROOT / "src/main/resources/assets/apocalypse_zombies/shaders"
 
+# 建好后挂在这里，由 __main__ 在退出前显式释放（原因见那里）。
+_CTX = None
+
 # Minecraft 的 core shader 名字 -> (顶点文件, 片元文件)
 CORE = {
     "orbit_sky": ("orbit_sky.vsh", "orbit_sky.fsh"),
@@ -133,6 +136,8 @@ def main() -> int:
         return 0
 
     ctx = moderngl.create_standalone_context(require=330)
+    global _CTX
+    _CTX = ctx
     print(f"GL {ctx.info.get('GL_VERSION')} | {ctx.info.get('GL_RENDERER')}")
 
     failures = []
@@ -211,4 +216,18 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    verdict = 1
+    try:
+        verdict = main()
+    finally:
+        # Moore Threads MTT S70 这类驱动在「GL 上下文还活着就退进程」的销毁路径上直接
+        # SIGSEGV（退出码 139）—— 结论那时早就打印完了，`check_skyfall.py` 却只看退出码，
+        # 于是把「compiled 9/9 programs / all shaders compiled」记成 FAIL。
+        # 本机实测：退进程前显式 release 上下文，退出码就归到 main() 的结论；release 自己
+        # 再炸也不能盖掉结论，所以吞掉异常。
+        if _CTX is not None:
+            try:
+                _CTX.release()
+            except Exception:  # noqa: BLE001 —— 析构路径的驱动崩溃不该改变校验结论
+                pass
+    raise SystemExit(verdict)

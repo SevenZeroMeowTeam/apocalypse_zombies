@@ -12,13 +12,20 @@
     1.2.2 起另有一组「短木棍版」条件配方（`copper_*_short_stick.json`，图案相同、手柄换成
     `hcsurvival:short_stick`、挂 `forge:mod_loaded:hcsurvival`），本门禁会一并核对它们的图案与条件；
   * 两条配方「抢同一批网格」⟺ 类型 / 尺寸相同、逐格材料集合**两两有交集**；shaped 源版 matches
-    对同一个图案会同时试正摆与镜像摆，所以连镜像摆法也要比一遍。
+    对同一个图案会同时试正摆与镜像摆，所以连镜像摆法也要比一遍；
+  * **只有产物同名的才剔**：外家配方的产物物品注册名 `path` 必须落在那九件里（`<某mod>:copper_helmet`
+    这种），同形但产物不同的一律保留 —— 删了就等于替整合包做主，把别人的东西变成做不出来。
 
-四条断言：
-  1. 本模组 11 张铜装备配方（9 件 + 斧/锄镜像）都读得出来，其中 7 张带手柄槽；
+六条断言：
+  1. 本模组 11 张铜装备配方（9 件 + 斧/锄镜像）都读得出来，其中 7 张带手柄槽；另有 5 张
+     `copper_*_short_stick` 条件配方 —— 断言 5 / 6 的指纹表把这 16 张一起算；
   2. hcsurvival 的 11 张铜装备配方**每一条**都与本模组某条配方抢同一批网格（= 运行期会被剔除）；
   3. 本模组的 canonical 与镜像变体互为竞争者（说明判定不是退化的空集）；
-  4. 判定**有边界**：抽 hcsurvival 的非铜装备配方（晾肉架 / 绷带 / 粗制火把…）验证它们一条都不抢。
+  4. 判定**有边界**：抽 hcsurvival 的非铜装备配方（晾肉架 / 绷带 / 粗制火把…）验证它们一条都不抢；
+  5. **全实例扫描**（原版 + 实例里每个 jar 的全部 shaped/shapeless 配方）：当前实例（hcsurvival 禁用中）
+     运行期剔 0 条，且没有任何外家配方与本模组铜装备「同形但产物不同」；
+  6. 把 `*.jar.disabled` 也算进来（= hcsurvival 重新启用）：剔的必须**正好**是它那 11 条同名铜装备，
+     别家一条都不许动。
 
 判定规则改动而这里没跟着改 → 至少一条断言会红。
 
@@ -161,7 +168,137 @@ def competes(a, b):
     """两条配方是否抢同一批网格：尺寸相同 + 逐格有交集（正摆或镜像摆）。"""
     if a is None or b is None or a[0] != b[0] or a[1] != b[1]:
         return False
+    if a[0] == 0:
+        # 无序配方：`overlap` 的行循环根本不会跑（height=0），空转一圈就返回 True —— 全实例扫描
+        # 会把每一条无序配方都算成竞争者。这里单独逐位比（两边都已按集合排序）。
+        for x, y in zip(a[2], b[2]):
+            if not x or not y:
+                if bool(x) != bool(y):
+                    return False
+            elif x.isdisjoint(y):
+                return False
+        return True
     return overlap(a, b, False) or overlap(a, b, True)
+
+
+# ------------------------------------------------- 全实例扫描（复刻运行期的剔除集合）
+
+GEAR_PATHS = set(OURS) - {'copper_axe_mirror', 'copper_hoe_mirror'}
+
+
+def jar_cells(raw, ing):
+    """配方 JSON → Java `competes` 用的 (高, 宽, [逐格物品集合])；判不了的返回 None。
+
+    空格与「展开不了的标签」在 1.20.1 运行期都是 `Ingredient.EMPTY`（`getItems()` 空数组）
+    → Java 侧当空集合，这里一并给空集合，并把这条记进 `uncertain`。
+    """
+    from check_recipe_collisions import classify, normalize_cells
+    try:
+        item = classify(raw, ing)
+    except Exception:                                       # noqa: BLE001 —— 外家怪写法：判不了就不碰
+        return None
+    if item is None:
+        return None
+    out = {'uncertain': False}
+    if item['shaped']:
+        pairs = normalize_cells(list(item['cells'][0]))     # 只取正摆，镜像交给 overlap
+        if not pairs:
+            return None
+        height = max(p[0] for p in pairs) + 1
+        width = max(p[1] for p in pairs) + 1
+        cells = [set() for _ in range(height * width)]
+        for r, c, i in pairs:
+            if i[2] is None:
+                out['uncertain'] = True
+            else:
+                cells[r * width + c] = set(i[2])
+        out['grid'] = (height, width, cells)
+    else:
+        cells = []
+        for i in item['needs']:
+            if i[2] is None:
+                out['uncertain'] = True
+                cells.append(set())
+            else:
+                cells.append(set(i[2]))
+        cells.sort(key=lambda s: sorted(s))                 # shapeless 与顺序无关
+        out['grid'] = (0, len(cells), cells)
+    return out
+
+
+def shape_of(path, ing):
+    """本模组开发目录里的配方 JSON → 同一个结构（铜装备都是 shaped，这里不认别的）。"""
+    raw = json.loads(path.read_text(encoding='utf-8'))
+    got = jar_cells(raw, ing)
+    return None if got is None else (got['grid'], raw)
+
+
+def load_pool(jars, ing):
+    """把一批 jar 的 shaped/shapeless 配方铺成 [(id, 产物 id, grid, uncertain)]。"""
+    from check_recipe_collisions import RECIPE_RE, result_key
+    out = []
+    for jar in jars:
+        try:
+            zf = zipfile.ZipFile(jar)
+        except (OSError, zipfile.BadZipFile):
+            continue
+        with zf:
+            for name in zf.namelist():
+                m = RECIPE_RE.match(name)
+                if not m:
+                    continue
+                try:
+                    raw = json.loads(zf.read(name).decode('utf-8'))
+                except Exception:                           # noqa: BLE001
+                    continue
+                got = jar_cells(raw, ing)
+                if got is None:
+                    continue
+                out.append(('%s:%s' % (m.group(1), m.group(2)), result_key(raw)[0],
+                            got['grid'], got['uncertain']))
+    return out
+
+
+def instance_scan(mods_dir, client_jar, dev_recipes, include_disabled=False):
+    """离线复刻 `CopperGearRecipeCompat` 的判定，扫全实例：返回 (剔同名, 撞不同名, 指纹数, 扫描总数)。"""
+    from check_recipe_collisions import (DEFAULT_FORGE_JARS, Ingredients, read_tag_entries)
+    jars = ([DEFAULT_FORGE_JARS[-1]] if DEFAULT_FORGE_JARS else [])
+    if client_jar and client_jar.is_file():
+        jars.append(client_jar)
+    active = sorted(p for p in mods_dir.glob('*.jar')) if mods_dir.is_dir() else []
+    jars += [p for p in active if not p.name.lower().startswith('apocalypse_zombies-')]
+    if include_disabled:
+        jars += sorted(p for p in mods_dir.glob('*.jar.disabled'))
+    tags = {}
+    for jar in jars:
+        try:
+            with zipfile.ZipFile(jar) as zf:
+                read_tag_entries(zf, tags)
+        except (OSError, zipfile.BadZipFile):
+            continue
+    ing = Ingredients(tags)
+
+    ours = []
+    for path in sorted(dev_recipes.glob('*.json')):
+        got = shape_of(path, ing)
+        if got is None:
+            continue
+        item = str((got[1].get('result') or {}).get('item', '?'))
+        if item.split(':')[-1] not in GEAR_PATHS:
+            continue
+        ours.append(('apocalypse_zombies:%s' % path.stem, item, got[0]))
+
+    dropped, collide, pool = [], [], load_pool(jars, ing)
+    for rid, out, grid, unc in pool:
+        path = out.split(':')[-1]
+        if rid.startswith('apocalypse_zombies:') and path in GEAR_PATHS:
+            continue                                    # 自己的配方永远留着
+        same_name = [g for (r, o, g) in ours if o.split(':')[-1] == path]
+        if same_name and any(competes(grid, g) for g in same_name):
+            dropped.append((rid, out, unc))
+        elif any(competes(grid, g) for (_, _, g) in ours):
+            collide.append((rid, out, unc))
+    return dropped, collide, len(ours), len(pool)
 
 
 def load_hcs(jar, handle_values):
@@ -277,6 +414,53 @@ def main():
             ok('抽样 %d 张 hcsurvival 非铜装备配方全部不受影响' % len(hcs_other))
     else:
         print('（无 jar，跳过「规则有边界」的抽样断言）')
+
+    # 断言 5：把判定跑在开发机实例的**全量**配方上 —— 看运行期到底会删谁、会不会误删
+    from check_recipe_collisions import DEFAULT_CLIENT_JAR
+    client = Path(DEFAULT_CLIENT_JAR)
+    disabled = sorted(DEV_MODS.glob('*.jar.disabled')) if DEV_MODS.is_dir() else []
+    if not DEV_MODS.is_dir() or not client.is_file():
+        print('（找不到开发机实例 mods/ 或原版 client.jar，跳过全实例扫描）')
+    else:
+        try:
+            dropped, collide, nfp, total = instance_scan(DEV_MODS, client, MOD_RECIPES)
+        except Exception as exc:                            # noqa: BLE001
+            bad('全实例扫描失败：%r' % (exc,))
+        else:
+            if collide:
+                bad('本模组铜装备图案撞上了 %d 条产物不同的外家配方（运行期只提示不删，'
+                    '但它们与本模组的铜装备只有其一能被合成台命中）：%s'
+                    % (len(collide), [c[0] for c in collide[:8]]))
+            else:
+                ok('全实例扫描（%d 条配方 / %d 张指纹）：与本模组铜装备同形、产物却是别的东西的外家配方 0 条'
+                   % (total, nfp))
+            if dropped:
+                bad('当前实例没装 hcsurvival，运行期本不该剔任何配方，实际会剔：%s'
+                    % [d[0] for d in dropped[:8]])
+            else:
+                ok('当前实例（hcsurvival 处于 .disabled）：运行期剔除 0 条，原版与各模组配方表原样')
+
+        # 断言 6：把 .disabled 的 jar 也算进来 —— hcsurvival 重新启用后只该动它自己的同名铜装备
+        if disabled:
+            try:
+                d2, c2, _n2, t2 = instance_scan(DEV_MODS, client, MOD_RECIPES, include_disabled=True)
+            except Exception as exc:                        # noqa: BLE001
+                bad('含 .disabled 的全实例扫描失败：%r' % (exc,))
+            else:
+                stray = [x[0] for x in d2 if x[1].split(':')[-1] not in GEAR_PATHS]
+                hcs = [x[0] for x in d2 if x[0].startswith('hcsurvival:')]
+                other = [x[0] for x in d2 if not x[0].startswith('hcsurvival:')]
+                if stray:
+                    bad('判定越界：hcsurvival 启用后会剔掉产物不是同名铜装备的配方 → %s' % stray[:8])
+                elif len(hcs) != len(HCS_RECIPES):
+                    bad('hcsurvival 启用后剔了 %d 条它的铜装备（应为 %d 条），漏：%s'
+                        % (len(hcs), len(HCS_RECIPES),
+                           sorted(set(HCS_RECIPES) - {h.split(':')[-1] for h in hcs})))
+                elif other:
+                    bad('hcsurvival 启用后还剔了别家的同名铜装备（确认是否真同名）：%s' % other[:8])
+                else:
+                    ok('hcsurvival 重新启用后（共扫 %d 条）：只剔它自己那 %d 条同名铜装备，'
+                       '其余配方一律保留（另有 %d 条同形但产物不同，只提示）' % (t2, len(hcs), len(c2)))
 
     print()
     for line in notes:

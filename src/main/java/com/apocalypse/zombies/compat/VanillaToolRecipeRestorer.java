@@ -49,7 +49,8 @@ import java.util.concurrent.Executor;
  * 剑 / 镐 / 斧 / 锹 / 锄），用代码原样重建原版配方（图案、材料、产物逐格照抄原版 jar 里的
  * JSON —— 石质工具的材料是 {@code #minecraft:stone_tool_materials} 标签，不是只有圆石）顶回
  * 同一个 id（{@code minecraft:stone_axe} …），配方书解锁状态与 REI 显示都还指着这个名字。
- * 认不得的假配方（未来 hcsurvival 再禁别的）则直接剔除 —— 反正生存里合不出来，剔掉只是不再骗人。</p>
+ * 认不得的假配方（未来 hcsurvival 再禁别的）则<b>原样保留</b>，只记一行 warn 把 id 交出去 ——
+ * 删掉它既救不了这条配方，又让配方书凭空少一格，玩家只会当成「模组又吞了配方」。</p>
  *
  * <p><b>为什么不把自己的原版配方 JSON 塞进 {@code data/minecraft/recipes/}</b>：两个模组写同一条
  * {@code minecraft:recipes/stone_axe.json} 时谁赢取决于资源栈顺序（模组加载顺序），赌不起；
@@ -121,7 +122,7 @@ public final class VanillaToolRecipeRestorer {
         });
     }
 
-    /** 现场重铺配方表：屏障假配方 → 原版真配方（认得的换、认不得的剔）。 */
+    /** 现场重铺配方表：屏障假配方 → 原版真配方（认得的换，认不得的原样留着并提示）。 */
     private static void restore(RecipeManager manager) {
         try {
             if (!Config.RESTORE_VANILLA_RECIPES.get()) {
@@ -131,39 +132,39 @@ public final class VanillaToolRecipeRestorer {
 
             Map<ResourceLocation, Recipe<?>> rebuilt = new LinkedHashMap<>();
             List<String> replaced = new ArrayList<>();
-            List<String> removed = new ArrayList<>();
-            boolean changed = false;
+            List<String> unrecognized = new ArrayList<>();
             for (Recipe<?> recipe : recipes) {
                 ResourceLocation id = recipe.getId();
                 if (!"minecraft".equals(id.getNamespace()) || !isBarrierGated(recipe)) {
                     rebuilt.put(id, recipe);
                     continue;
                 }
-                changed = true;
                 Recipe<?> fixed = rebuild(id.getPath());
-                if (fixed != null) {
-                    rebuilt.put(fixed.getId(), fixed);
-                    replaced.add(id.toString());
-                } else {
-                    removed.add(id.toString());
+                if (fixed == null) {
+                    // 认不得的假配方<b>原样留着</b>：它确实永远合不出来，但配方表少一格是玩家
+                    // 眼中的「模组又吞了配方」。删与不删都救不了这条配方，能救的只有重建表 ——
+                    // 所以记一行 warn 把 id 交出去，等补表，不擅自删。
+                    rebuilt.put(id, recipe);
+                    unrecognized.add(id.toString());
+                    continue;
                 }
+                rebuilt.put(fixed.getId(), fixed);
+                replaced.add(id.toString());
             }
-            if (!changed) {
+            if (!unrecognized.isEmpty()) {
+                ApocalypseZombies.LOGGER.warn(
+                        "[原版配方恢复] {} 条「只认屏障」的 minecraft 配方不在重建表里，已原样保留"
+                                + "（生存里本来就合不出来，删掉只会让配方书更空）：{} —— 需要恢复的话，"
+                                + "请把这条 id 反馈给模组作者补 TOOL_SPECS，或关 compat.restore_vanilla_recipes",
+                        unrecognized.size(), unrecognized);
+            }
+            if (replaced.isEmpty()) {
                 return;
             }
             manager.replaceRecipes(new ArrayList<>(rebuilt.values()));
-            if (!replaced.isEmpty()) {
-                ApocalypseZombies.LOGGER.info(
-                        "[原版配方恢复] {} 条屏障假配方换回真原版配方（摆对材料必定出原版工具）：{}",
-                        replaced.size(), replaced);
-            }
-            if (!removed.isEmpty()) {
-                ApocalypseZombies.LOGGER.warn(
-                        "[原版配方恢复] 剔除 {} 条「只认屏障」的假配方（不是本表认得的原版工具，"
-                                + "生存里本来就合不出来）：{} —— 若这是你想要的配方，请到 compat."
-                                + "restore_vanilla_recipes 关闭本开关或反馈给模组作者补全重建表",
-                        removed.size(), removed);
-            }
+            ApocalypseZombies.LOGGER.info(
+                    "[原版配方恢复] {} 条屏障假配方换回真原版配方（摆对材料必定出原版工具）：{}",
+                    replaced.size(), replaced);
         } catch (Exception e) {
             // 配方表是游戏的地基，这里任何意外都不该把世界加载搞崩：记一行，照常继续。
             ApocalypseZombies.LOGGER.warn("[原版配方恢复] 未完成，配方表保持原样。", e);

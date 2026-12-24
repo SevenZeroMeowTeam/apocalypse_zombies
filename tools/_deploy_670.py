@@ -12,7 +12,10 @@
 判据（任一条不过就以非 0 退出，且**不会动 mods/**）：
   1. 开发包 / clean 包存在，且包内 mods.toml 版本 == gradle.properties 的版本；
   2. `tools/check_skyfall.py` 总门禁 exit 0（资产链 / 数据 / 语言 / 配置 / 原创性 / 文档）；
-     以及 `tools/cat_girl_recipes_sync.py --check` exit 0（猫耳娘配方表 == 当前实例）；
+     `tools/cat_girl_recipes_sync.py --check` exit 0（猫耳娘配方表 == 当前实例）；
+     `tools/check_recipe_collisions.py` 与 `tools/check_hcsurvival_conflict.py` 各 exit 0
+     （本模组不与原版 / 实例撞形，铜装备去重不动别家产物）；
+     `tools/check_recipe_shadowing.py` 只打印整合包层面的挡形提示，不拦；
   3. 版本四处一致：gradle.properties、根 mod.toml、readme 头表、readme 更新日志；
   4. 游戏进程必须完全退出（客户端主类 / launchTarget forgeclient 都不许在跑）；
   5. mods/ 里现有的本模组包必须是本版或上一版（3.11.0），否则拒绝覆盖；
@@ -196,6 +199,25 @@ def main():
                stail[0][:90] if stail else 'no output')
         if s.returncode != 0:
             print((s.stdout or '')[-2000:])
+
+        # 配方表地基：本模组不得与原版 / 实例撞形；铜装备去重不得动到别的模组的产物
+        for name, script in (('check_recipe_collisions', 'check_recipe_collisions.py'),
+                             ('check_hcsurvival_conflict', 'check_hcsurvival_conflict.py')):
+            gate = os.path.join(ROOT, 'tools', script)
+            r = subprocess.run([sys.executable, gate], cwd=ROOT,
+                               capture_output=True, text=True, encoding='utf-8', errors='replace')
+            rtail = [ln for ln in (r.stdout or '').strip().splitlines() if ln.strip()][-1:]
+            report(r.returncode == 0, '%s exit 0' % name, rtail[0][:90] if rtail else 'no output')
+            if r.returncode != 0:
+                print((r.stdout or '')[-2500:])
+
+        # 只提示、不拦：整合包里外家配方互相挡形（本模组管不着，但玩家会当成「配方表被吞了」）
+        shadow = os.path.join(ROOT, 'tools', 'check_recipe_shadowing.py')
+        r = subprocess.run([sys.executable, shadow, '--top', '2'], cwd=ROOT,
+                           capture_output=True, text=True, encoding='utf-8', errors='replace')
+        head = [ln for ln in (r.stdout or '').strip().splitlines() if ln.strip()][:3]
+        if head:
+            say('  （挡形提示）%s' % ' ｜ '.join(head))
 
     say('\n=== 3/8 四处版本一致 ===')
     gradle_ver, root_ver, head_ver, has_log = version_consistency()

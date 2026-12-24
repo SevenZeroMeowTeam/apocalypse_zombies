@@ -81,7 +81,7 @@ public final class CatGirlAiActions {
     private static void doCraft(CatGirlEntity cat, ServerPlayer player, String itemId, int count,
                                 List<String> candidates) {
         if (candidates != null && !candidates.isEmpty() && !candidates.contains(itemId)) {
-            // 模型报了一个没喂给它的 id：可能是幻觉。配方表里查得到、也落在她的白名单里才放行。
+            // 模型报了一个没喂给它的 id：可能是幻觉。配方表里查得到、她也做得出来的才放行。
             if (CatGirlRecipeTable.find(itemId).isEmpty()) {
                 player.sendSystemMessage(herLine("我不认识「" + itemId + "」这个东西。"));
                 return;
@@ -97,8 +97,8 @@ public final class CatGirlAiActions {
         }
         CatGirlCrafting.ensureGraph(level);
         if (!CatGirlCrafting.isHerMakeable(wanted)) {
-            player.sendSystemMessage(herLine("这个我做不了 —— 我只会做剑、镐、斧、锹、锄、弓弩、箭、盾和盔甲，"
-                    + "外加做它们要用的材料（木板、木棍、锭那些）。"));
+            player.sendSystemMessage(herLine("这个我做不了 —— 现在的合成表里没有能把它做出来的配方，"
+                    + "材料齐全的东西我都接单。"));
             return;
         }
         if (CatGirlCrafting.countCoins(player) < 1) {

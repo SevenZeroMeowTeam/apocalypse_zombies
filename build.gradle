@@ -195,6 +195,11 @@ tasks.named('processResources', ProcessResources).configure {
     // 生成脚本在 resources 下留的 *.bak 是本地回滚副本，不进 jar。
     exclude '**/*.bak', '**/*.bak.json'
 
+    // AI 工具在资源树里落的点文件也不进 jar：`.dsh-ops-update-*.lock`（10-20 起每个出货包都
+    // 跟着）、`data/**/.mimosa/`（里面是会话 id）。Minecraft 的资源名不允许以点开头，
+    // 所以这条只会滤掉本机状态；漏网的由 tools/check_skyfall.py 的 [11] 段报 FAIL。
+    exclude '**/.*', '**/.*/**'
+
     // Scorched 32x 方块贴图全量内嵌进 mod 资源：并进本任务自己的输出目录，jar 自然就带上了。
     // 与上面的占位符展开互不影响（那条 filesMatching 只管 mods.toml / pack.mcmeta）。
     inputs.files(scorchedBlockTextures)
