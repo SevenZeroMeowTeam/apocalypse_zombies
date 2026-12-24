@@ -1,6 +1,3 @@
 {
-  "parent": "minecraft:item/handheld",
-  "textures": {
-    "layer0": "apocalypse_zombies:item/copper_pickaxe"
-  }
+  "parent": "apocalypse_zombies:item/silver_pickaxe"
 }
