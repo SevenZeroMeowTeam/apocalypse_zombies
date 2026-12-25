@@ -3,6 +3,7 @@ package com.apocalypse.zombies.client.renderer;
 import com.apocalypse.zombies.ApocalypseZombies;
 import com.apocalypse.zombies.orbital.OrbitalStrikeMode;
 import com.apocalypse.zombies.orbital.engine.StrikeProtocols;
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.BufferUploader;
@@ -25,11 +26,16 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 /**
- * 实体光柱 v5.1：移植参考包 {@code star_beam.fsh} 的体积渐变，改用世界空间圆柱 quad。
+ * 实体光柱 v5.2：移植参考包 {@code star_beam.fsh} 的体积渐变，改用世界空间圆柱 quad。
  *
  * <p>参考包是屏幕空间深度重建（需要 {@code scenePosAt}/{@code skyAt} 的深度副本）；
  * 我们不建深度副本（Embeddium 下 FBO 风险高），改由 Java 每帧画一根<b>面向相机的圆柱 quad</b>，
  * UV0 = (绕柱角/TAU, 沿柱高度)，片元着色器据此重建「面向相机程度」并算出四段体积渐变。</p>
+ *
+ * <p>v5.2 补两层参考包最有辨识度的东西：柱芯的「至少 N 个屏幕像素」下限（{@code MinPix}，
+ * 远景不再退化成一条会闪没的子像素线），以及 {@code orbit_flare} 那两张以像素计尺的光斑 ——
+ * 落点热斑（P0.w）与天上那颗一路压下来、命中后再飞回去的星（P1.z）。两者都只需要相机
+ * 基向量与「一像素等于多少世界格」，不需要深度。</p>
  *
  * <p>只画三种协议的柱体：焚城（动能弹通道）、隔离（引力柱）、黑雨（陨石通道）。
  * 断层的矛、蜂群的巢荚、黎明的光速束保持原有的线条/圆环节奏 —— 它们的形态本来就不同。</p>
@@ -41,7 +47,10 @@ import net.minecraftforge.fml.common.Mod;
 public final class OrbitalBeam {
 
     private static final int SEGMENTS = 20;
+    /** 平台/天顶高度，和 {@code OrbitalStrikeHighlighter.BEAM_TOP_Y} 同一个值。 */
+    private static final double SKY_TOP_Y = 320.0D;
     private static ShaderInstance shader;
+    private static ShaderInstance flare;
 
     private OrbitalBeam() {
     }
@@ -52,6 +61,10 @@ public final class OrbitalBeam {
                 new ResourceLocation(ApocalypseZombies.MOD_ID, "orbit_beam"),
                 DefaultVertexFormat.POSITION_TEX_COLOR);
         event.registerShader(instance, loaded -> shader = loaded);
+        ShaderInstance flareInstance = new ShaderInstance(event.getResourceProvider(),
+                new ResourceLocation(ApocalypseZombies.MOD_ID, "orbit_flare"),
+                DefaultVertexFormat.POSITION_TEX_COLOR);
+        event.registerShader(flareInstance, loaded -> flare = loaded);
     }
 
     /** 在客户端 {@code RenderLevelStageEvent} 里调用；内部自己判断阶段/协议。 */
@@ -108,6 +121,7 @@ public final class OrbitalBeam {
         float energy;
         float haze;
         float scanline;
+        float topFade;
         double radius;
         double topY;
         float coreR;
@@ -128,7 +142,8 @@ public final class OrbitalBeam {
         if (isPlanet) {
             // 黑雨：陨石砸出的是「又大又浅的坑」，柱体是冲击柱而不是贯穿井
             radius = fullR * 0.75D;
-            topY = baseY + 26.0D;
+            topY = baseY + 42.0D;
+            topFade = 0.30F;
             coreR = 1.0F; coreG = 0.97F; coreB = 0.90F;
             deepR = 0.55F; deepG = 0.02F; deepB = 0.02F;
             haze = 1.0F;
@@ -143,7 +158,8 @@ public final class OrbitalBeam {
         } else if (isGravity) {
             // 隔离：引力柱全程都在，向内塌缩的视觉由 Ease 曲线给
             radius = fullR * 0.6D;
-            topY = baseY + 30.0D;
+            topY = baseY + 120.0D;
+            topFade = 0.18F;
             coreR = 0.72F; coreG = 0.86F; coreB = 1.0F;
             deepR = 0.10F; deepG = 0.22F; deepB = 0.45F;
             haze = 0.7F;
@@ -168,12 +184,16 @@ public final class OrbitalBeam {
             if (impactAge >= 0) {
                 float age = impactAge + partial;
                 radius = fullR;
-                topY = baseY + 30.0D;
                 strength = Mth.clamp(1.0F - age / 16.0F, 0.0F, 1.0F);
+                // 参考包的柱子随能量塌下来（柱顶从 3000 落回坑底）。我们不让柱顶淡出，
+                // 让它直接插进天幕，柱子长度本身就成了「还剩多少能量」的读数。
+                topY = baseY + Mth.lerp(strength, 56.0D, Math.max(60.0D, SKY_TOP_Y + 8.0D - baseY));
+                topFade = 0.0F;
                 energy = 1.2F;
             } else {
                 radius = Math.max(0.10D, fullR * 0.05D);
-                topY = baseY + 220.0D;
+                topY = SKY_TOP_Y + 6.0D;   // 瞄准线一路连到平台，抬头就能看到链路
+                topFade = 0.0F;
                 float p = Mth.clamp((float) elapsed / Math.max(1, lockTicks), 0.0F, 1.0F);
                 // 只在锁定最后 25% 出现瞄准线
                 strength = p < 0.75F ? 0.0F : (p - 0.75F) / 0.25F * 0.35F;
@@ -196,6 +216,12 @@ public final class OrbitalBeam {
         pose.pushPose();
         pose.translate(-camPos.x, -camPos.y, -camPos.z);
 
+        // 一个屏幕像素在这个距离上等于多少世界格：柱芯下限与所有光斑尺寸都要用它换算
+        double pillarDist = Math.max(2.0D, camPos.distanceTo(Vec3.atCenterOf(target)));
+        double tanHalf = Math.tan(Math.toRadians(minecraft.options.fov().get()) * 0.5D);
+        int winH = Math.max(1, minecraft.getWindow().getHeight());
+        float wpp = (float) (2.0D * pillarDist * tanHalf / winH);
+
         try {
             RenderSystem.setShader(() -> shader);
             shader.safeGetUniform("GameTime").set((float) time);
@@ -207,6 +233,8 @@ public final class OrbitalBeam {
             shader.safeGetUniform("Body").set(bodyR, bodyG, bodyB);
             shader.safeGetUniform("Deep").set(deepR, deepG, deepB);
             shader.safeGetUniform("Scanline").set(scanline);
+            shader.safeGetUniform("MinPix").set(wpp);
+            shader.safeGetUniform("TopFade").set(topFade);
             RenderSystem.enableBlend();
             RenderSystem.defaultBlendFunc();
             RenderSystem.disableCull();
@@ -215,14 +243,40 @@ public final class OrbitalBeam {
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
 
             drawCylinder(pose, cx, baseY, cz, radius, topY - baseY, tr, tg, tb);
+
+            // 光斑是加色的（参考包也是把 glow 直接加到画面上），换完要在 finally 里还原
+            RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA,
+                    GlStateManager.DestFactor.ONE,
+                    GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE);
+            if (flare != null && impactAge >= 0) {
+                float age = impactAge + partial;
+                drawContactHalo(pose, camera, cx, baseY, cz, fullR, age,
+                        coreR, coreG, coreB, bodyR, bodyG, bodyB, (float) time);
+            }
+            if (flare != null && mode == OrbitalStrikeMode.CANNON) {
+                // 参考包里那颗「星」：前摇/坠落段一路压下来，命中后再一路飞回去
+                float grow;
+                if (impactAge >= 0) {
+                    grow = Mth.clamp(1.0F - (impactAge + partial) / 26.0F, 0.0F, 1.0F);
+                } else if (elapsed >= lockTicks) {
+                    float fall = Math.max(1, com.apocalypse.zombies.client.OrbitalStrikeClientState.fallTicks());
+                    grow = Mth.clamp((float) (elapsed - lockTicks) + partial, 0.0F, fall) / fall;
+                } else {
+                    grow = 0.0F;
+                }
+                drawSkyFlare(pose, camera, cx, baseY, cz, grow, winH,
+                        coreR, coreG, coreB, bodyR, bodyG, bodyB, (float) time);
+            }
         } catch (Throwable error) {
             // 任何 GL 问题只记一次 warn 并停止画（不影响游戏）
             ApocalypseZombies.LOGGER.warn("[天陨] 实体光柱绘制失败，已停用该层。", error);
             shader = null;
+            flare = null;
         } finally {
             RenderSystem.enableDepthTest();
             RenderSystem.depthMask(true);
             RenderSystem.enableCull();
+            RenderSystem.defaultBlendFunc();
             RenderSystem.disableBlend();
             pose.popPose();
         }
@@ -252,5 +306,129 @@ public final class OrbitalBeam {
             vc.vertex(matrix, (float) x0, y1, (float) z0).uv(u0, 1.0F).color(r, g, b, 1.0F).endVertex();
         }
         BufferUploader.draw(builder.end());
+    }
+
+    /** 这个距离上一个屏幕像素等于多少世界格。 */
+    private static float worldPerPixel(Camera camera, Vec3 pos) {
+        Minecraft mc = Minecraft.getInstance();
+        double dist = Math.max(2.0D, camera.getPosition().distanceTo(pos));
+        double tanHalf = Math.tan(Math.toRadians(mc.options.fov().get()) * 0.5D);
+        int winH = Math.max(1, mc.getWindow().getHeight());
+        return (float) (2.0D * dist * tanHalf / winH);
+    }
+
+    /**
+     * 一张面向相机的加色光斑。所有形状参数都以<b>屏幕像素</b>计（和参考包同一口径），
+     * 只有 quad 自己的边长在换算法线上回到世界格 —— 于是它在任何分辨率、任何距离上
+     * 都是「一颗小核心 + 几道细得只有一像素的十字 + 一圈软晕」，不会糊也不会消失。
+     */
+    private static void drawBillboard(PoseStack pose, Camera camera, Vec3 pos, float halfPx,
+                                      float corePx, float armPx, float thinPx, float haloPx,
+                                      float diagonal, float strength,
+                                      float cr, float cg, float cb, float tr, float tg, float tb,
+                                      float time) {
+        if (flare == null || strength < 0.01F || halfPx < 1.0F) {
+            return;
+        }
+        RenderSystem.setShader(() -> flare);
+        float wpp = worldPerPixel(camera, pos);
+        float half = halfPx * wpp;
+
+        // 相机三轴：right 取水平方向里与视线垂直的那条，up = right × forward。
+        // 光斑本身四向对称，right 的正负号不影响结果。
+        double yaw = Math.toRadians(camera.getYRot());
+        double pitch = Math.toRadians(camera.getXRot());
+        double fx = -Math.sin(yaw) * Math.cos(pitch);
+        double fy = -Math.sin(pitch);
+        double fz = Math.cos(yaw) * Math.cos(pitch);
+        double flat = Math.hypot(fx, fz);
+        double rx = flat < 1e-4D ? 1.0D : -fz / flat;
+        double ry = 0.0D;
+        double rz = flat < 1e-4D ? 0.0D : fx / flat;
+        double ux = ry * fz - rz * fy;
+        double uy = rz * fx - rx * fz;
+        double uz = rx * fy - ry * fx;
+
+        flare.safeGetUniform("Half").set(half);
+        flare.safeGetUniform("Pix").set(wpp);
+        flare.safeGetUniform("Core").set(cr, cg, cb);
+        flare.safeGetUniform("Tint").set(tr, tg, tb);
+        flare.safeGetUniform("Strength").set(strength);
+        flare.safeGetUniform("CorePx").set(corePx);
+        flare.safeGetUniform("ArmPx").set(armPx);
+        flare.safeGetUniform("ThinPx").set(thinPx);
+        flare.safeGetUniform("HaloPx").set(haloPx);
+        flare.safeGetUniform("Diagonal").set(diagonal);
+        flare.safeGetUniform("GameTime").set(time);
+
+        float h = (float) half;
+        double px = pos.x, py = pos.y, pz = pos.z;
+        var matrix = pose.last().pose();
+        BufferBuilder builder = Tesselator.getInstance().getBuilder();
+        builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+        VertexConsumer vc = builder;
+        vc.vertex(matrix, (float) (px - rx * h - ux * h), (float) (py - ry * h - uy * h),
+                (float) (pz - rz * h - uz * h)).uv(0.0F, 0.0F).color(1.0F, 1.0F, 1.0F, 1.0F).endVertex();
+        vc.vertex(matrix, (float) (px + rx * h - ux * h), (float) (py + ry * h - uy * h),
+                (float) (pz + rz * h - uz * h)).uv(1.0F, 0.0F).color(1.0F, 1.0F, 1.0F, 1.0F).endVertex();
+        vc.vertex(matrix, (float) (px + rx * h + ux * h), (float) (py + ry * h + uy * h),
+                (float) (pz + rz * h + uz * h)).uv(1.0F, 1.0F).color(1.0F, 1.0F, 1.0F, 1.0F).endVertex();
+        vc.vertex(matrix, (float) (px - rx * h + ux * h), (float) (py - ry * h + uy * h),
+                (float) (pz - rz * h + uz * h)).uv(0.0F, 1.0F).color(1.0F, 1.0F, 1.0F, 1.0F).endVertex();
+        BufferUploader.draw(builder.end());
+    }
+
+    /**
+     * 落点热斑（移植参考包 star_beam.fsh 的 P0.w 段）：命中点上一颗白热芯、外面一圈绯色晕，
+     * 芯在 0.35~1.5 格里、晕在 1.8~6 格里随能量涨落 —— 砸下去那一下地面先「烧」出一个亮点。
+     */
+    private static void drawContactHalo(PoseStack pose, Camera camera, double cx, double baseY,
+                                        double cz, double fullR, float age,
+                                        float cr, float cg, float cb,
+                                        float tr, float tg, float tb, float time) {
+        float k = Mth.clamp(1.0F - age / 12.0F, 0.0F, 1.0F);
+        if (k < 0.02F) {
+            return;
+        }
+        Vec3 at = new Vec3(cx, baseY + 0.6D + fullR * 0.10D, cz);
+        float wpp = worldPerPixel(camera, at);
+        float corePx = (float) ((0.35D + 1.5D * k) * (1.0D + fullR * 0.10D)) / Math.max(wpp, 1e-4F);
+        float haloPx = (float) ((1.8D + 6.0D * k) * (1.0D + fullR * 0.16D)) / Math.max(wpp, 1e-4F);
+        drawBillboard(pose, camera, at, Math.max(corePx, haloPx) * 3.0F, corePx, 0.0F, 0.9F, haloPx,
+                0.0F, k * k * 0.9F + 0.1F, 1.0F, 0.88F, 0.88F, tr, tg, tb, time);
+    }
+
+    /**
+     * 天上那颗星（移植参考包 P1.z 段）：白热芯 1.2~4.7 像素、四向十字臂占屏高 3%~33%、
+     * 45° 斜叉、6~46 像素的软晕；高度按 {@code 20 + 8980 * (1-强度)^1.5} 走 ——
+     * 强度涨起来时它从高空一路压到落点上方，命中后强度退去，它又飞回天上。
+     */
+    private static void drawSkyFlare(PoseStack pose, Camera camera, double cx, double baseY,
+                                     double cz, float grow, int winH,
+                                     float cr, float cg, float cb,
+                                     float tr, float tg, float tb, float time) {
+        float g = Mth.clamp(grow, 0.0F, 1.0F);
+        float shape = Mth.clamp((g - 0.2F) / 0.8F, 0.0F, 1.0F);
+        if (shape < 0.02F) {
+            return;
+        }
+        double height = 20.0D + 8980.0D * Math.pow(Math.max(1.0D - g, 0.0D), 1.5D);
+        Vec3 at = new Vec3(cx, baseY + height, cz);
+        // 在相机背后就不画（参考包用的是投影 z > 0，同一件事）
+        Vec3 to = at.subtract(camera.getPosition());
+        double yaw = Math.toRadians(camera.getYRot());
+        double pitch = Math.toRadians(camera.getXRot());
+        double dot = to.x * (-Math.sin(yaw) * Math.cos(pitch))
+                + to.y * (-Math.sin(pitch))
+                + to.z * (Math.cos(yaw) * Math.cos(pitch));
+        if (dot <= 0.0D) {
+            return;
+        }
+        float flick = 0.7F + 0.3F * (float) (Math.sin(time * 53.0D) * Math.sin(time * 31.0D + 2.0D));
+        float armPx = (0.03F + 0.3F * shape * shape) * winH * flick;
+        float corePx = 1.2F + 3.5F * shape;
+        float haloPx = 6.0F + 40.0F * shape;
+        drawBillboard(pose, camera, at, Math.max(armPx, haloPx) * 2.6F, corePx, armPx, 0.8F, haloPx,
+                1.0F, shape * shape * 1.1F, cr, cg, cb, tr, tg, tb, time);
     }
 }

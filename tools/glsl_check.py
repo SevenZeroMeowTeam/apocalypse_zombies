@@ -33,6 +33,7 @@ _CTX = None
 CORE = {
     "orbit_sky": ("orbit_sky.vsh", "orbit_sky.fsh"),
     "orbit_beam": ("orbit_beam.vsh", "orbit_beam.fsh"),
+    "orbit_flare": ("orbit_flare.vsh", "orbit_flare.fsh"),
     "orbit_gun": ("orbit_gun.vsh", "orbit_gun.fsh"),
     "orbit_hud": ("orbit_hud.vsh", "orbit_hud.fsh"),
 }

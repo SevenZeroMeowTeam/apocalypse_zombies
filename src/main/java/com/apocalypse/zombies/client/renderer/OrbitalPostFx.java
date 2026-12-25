@@ -136,8 +136,8 @@ public final class OrbitalPostFx {
         float accentG = ((rgb >> 8) & 0xFF) / 255.0F;
         float accentB = (rgb & 0xFF) / 255.0F;
 
-        // v5.0：冲击帧样式按协议分配（6 种，见 orbit_grade.glsl 的 impactFrame）
-        float impactMode = switch (mode) {
+        // v5.0：冲击帧样式按协议分配（6 种，见 orbital.fsh 的 impactFrame）
+        float baseMode = switch (mode) {
             case CANNON -> 0.0F;   // 墨线：动能弹的硬直
             case LANCE -> 3.0F;    // 墨线 + 青饰：贯穿
             case GRAVITY -> 5.0F;  // 余烬线稿：奇点灼烧
@@ -145,9 +145,23 @@ public final class OrbitalPostFx {
             case LASER -> 1.0F;    // 反相：过曝
             case PLANET -> 2.0F;   // 绯红：陨石
         };
+        // v5.3：参考包的冲击帧不是「一个样式淡出」，而是一路换拍的漫画序列（composite.fsh 里
+        // Impact.y 走几十格，反相 / 线稿 / 网点交替出现，所以看着像手翻动画而不是闪光）。
+        // 这里按 2 tick 一拍：头两拍反相顶格，中段隔拍插一发网点，尾段回到本弹种主样式收住。
+        float impactMode = baseMode;
+        float framePulse = 1.0F;
+        if (impactAge >= 0L && impactAge < 12L) {
+            boolean even = (impactAge / 2L) % 2L == 0L;
+            if (impactAge < 4L) {
+                impactMode = 1.0F;
+            } else if (!even && impactAge < 8L) {
+                impactMode = 4.0F;
+            }
+            framePulse = even ? 1.0F : 0.62F;
+        }
         // 冲击帧强度：命中后 12 tick 从 1 衰减到 0
         float frameStrength = impactAge >= 0L && impactAge < 12L
-                ? (1.0F - impactAge / 12.0F) * 0.95F : 0.0F;
+                ? (1.0F - impactAge / 12.0F) * 0.95F * framePulse : 0.0F;
         // 变焦模糊：命中后同样 12 tick，制造「撞过来」的推镜
         float zoomBlur = impactAge >= 0L && impactAge < 12L
                 ? (1.0F - impactAge / 12.0F) * 0.75F : 0.0F;

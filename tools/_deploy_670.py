@@ -13,13 +13,17 @@
   1. 开发包 / clean 包存在，且包内 mods.toml 版本 == gradle.properties 的版本；
   2. `tools/check_skyfall.py` 总门禁 exit 0（资产链 / 数据 / 语言 / 配置 / 原创性 / 文档）；
      `tools/cat_girl_recipes_sync.py --check` exit 0（猫耳娘配方表 == 当前实例）；
+     `tools/mod_lang_translate.py --check` exit 0（其它模组补中文的词条表 == 词表 + 本实例；
+     改词表忘了 --write 会拦，实例之间模组数量不同不会假红）；
      `tools/check_recipe_collisions.py` 与 `tools/check_hcsurvival_conflict.py` 各 exit 0
      （本模组不与原版 / 实例撞形，铜装备去重不动别家产物）；
      `tools/check_recipe_shadowing.py` 只打印整合包层面的挡形提示，不拦；
   3. 版本四处一致：gradle.properties、根 mod.toml、readme 头表、readme 更新日志；
-  4. 游戏进程必须完全退出（客户端主类 / launchTarget forgeclient 都不许在跑）；
+  4. 本次目标实例上没有在跑的游戏（`--gameDir` 落在本实例内、或本模组包被占用 → 拦；
+     别的实例开着游戏不影响，只打印提示）；
   5. mods/ 里现有的本模组包必须是本版或上一版（3.11.0），否则拒绝覆盖；
-  6. mods/ 下不许有子目录（Forge 会递归扫描 → 重复加载）；
+     且顶层声明 apocalypse_zombies 这个 modId 的包至多一个（不看文件名）；
+  6. mods/ 下的子目录只提示不拦：实测 Forge 47.4.32 只扫 mods/ 顶层，子目录是玩家的「停用区」；
   7. 其它模组逐个 md5 快照，换包后必须全部原样在位；
   8. 换包后 mods/ 只有一个本模组 jar，且 sha256 == build/libs 里的开发包。
 旧包移到 `mods_backup/`（保留最近 3 份，其余进 `mods_backup/_archive/`）。
@@ -94,16 +98,82 @@ def jar_version_from_name(name):
     return m.group(1) if m else '?'
 
 
-def game_running():
-    """True = 有 Minecraft 客户端在跑；探测失败按未在跑处理。"""
+def mc_clients():
+    """本机在跑的 Minecraft 客户端 → [(pid, gameDir)]；探测失败返回空表。"""
     try:
         ps = ("Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'javaw.exe' -or "
-              "$_.Name -eq 'java.exe' } | ForEach-Object { $_.CommandLine }")
+              "$_.Name -eq 'java.exe' } | ForEach-Object { \"$($_.ProcessId)`t$($_.CommandLine)\" }")
         out = subprocess.run(['powershell', '-NoProfile', '-Command', ps],
-                             capture_output=True, text=True, timeout=45).stdout.lower()
-        return any(m in out for m in CLIENT_MARKERS)
+                             capture_output=True, text=True, timeout=45).stdout
     except Exception:
+        return []
+    clients = []
+    for line in out.splitlines():
+        pid, _, cmd = line.partition('\t')
+        low = cmd.lower()
+        if not cmd or not any(m in low for m in CLIENT_MARKERS):
+            continue
+        # 启动参数里 --gameDir 后面就是实例根目录（有些启动器用 --gameDir，有些只有 -D 属性）
+        m = re.search(r'--gamedir\s+(\S+)', low)
+        clients.append((pid.strip(), m.group(1) if m else ''))
+    return clients
+
+
+def jar_locked(path):
+    """目标 jar 有没有被在跑的游戏占着：Windows 下 Forge 会开着 jar 文件系统，
+    改名（含原地改名）会直接被拒 —— 这正是「换包后仍在跑旧包」的物理表现。"""
+    if not os.path.isfile(path):
         return False
+    try:
+        os.rename(path, path)
+        return False
+    except OSError:
+        return True
+
+
+def target_busy(dev, mods):
+    """True = 有客户端正跑在**本次要改的这个实例**上（或它的包被占着）。
+
+    以前只看「本机有没有任何 MC 客户端在跑」，于是拿另一个实例（自己的存档 / 网易线测试包）
+    正常游戏时，换开发实例的包会被无理由拦下 —— 两个目录互不相干。现在按实例判：
+    `--gameDir` 落在目标实例里，或目标 jar 被锁住，才算 busy。
+    """
+    dev_norm = os.path.normcase(os.path.abspath(dev))
+    for pid, gdir in mc_clients():
+        g = os.path.normcase(gdir.strip('"'))
+        # 只认「客户端的实例根就是本目录、或在本目录之下」。反过来（本目录在它的 gameDir 里，
+        # 比如有人拿 F:\.minecraft 整个当 gameDir）不算 —— 那种客户端读的是它自己的 mods/，
+        # 碰不到这里的包，拦下来就又变回「别的实例开着游戏就换不了包」的假红。
+        if g and (g == dev_norm or g.startswith(dev_norm + os.sep)):
+            return '客户端 PID %s 正跑在本实例（%s）' % (pid, gdir)
+    ours = [f for f in os.listdir(mods)
+            if os.path.isfile(os.path.join(mods, f)) and re.match(re.escape(PREFIX) + r'.+\.jar$', f)] \
+        if os.path.isdir(mods) else []
+    for name in ours:
+        if jar_locked(os.path.join(mods, name)):
+            return '包被占用：mods/%s 改名被拒（游戏还开着它）' % name
+    return None
+
+
+def modid_holders(mods, modid='apocalypse_zombies'):
+    """mods/ 顶层有哪些 jar 声明了这个 modId。
+
+    「本模组包」不能只按文件名认：换个命名（fork、旧命名的 clean 包）就绕过判据，而两个包同时
+    声明同一个 modId 会让 Forge 启动直接崩。只扫顶层 —— 见下面 stage 5 关于子目录的结论。
+    """
+    hits = []
+    for name in sorted(os.listdir(mods)):
+        path = os.path.join(mods, name)
+        if not os.path.isfile(path) or not name.lower().endswith('.jar'):
+            continue
+        try:
+            with zipfile.ZipFile(path) as z:
+                txt = z.read('META-INF/mods.toml').decode('utf-8', 'replace')
+        except Exception:
+            continue
+        if re.search(r'^\s*modId\s*=\s*"%s"' % re.escape(modid), txt, re.M):
+            hits.append(name)
+    return hits
 
 
 def version_consistency():
@@ -200,6 +270,21 @@ def main():
         if s.returncode != 0:
             print((s.stdout or '')[-2000:])
 
+        # 其它模组补中文的词条表必须与词表/实例一致（改了 art/lang/glossary.json 忘了 --write
+        # 就把一张过期表发出去了）。按本次目标实例校验：那才是玩家真正会装的一批 jar。
+        lang = os.path.join(ROOT, 'tools', 'mod_lang_translate.py')
+        lcmd = [sys.executable, lang, '--check']
+        if os.path.isdir(mods):
+            lcmd += ['--mods-dir', mods]
+        l = subprocess.run(lcmd, cwd=ROOT,
+                           capture_output=True, text=True, encoding='utf-8', errors='replace')
+        ltail = [ln for ln in (l.stdout or '').strip().splitlines() if ln.strip()][-1:]
+        report(l.returncode == 0, 'mod_lang_translate --check exit 0',
+               ltail[0][:90] if ltail else (l.stderr or 'no output')[-90:])
+        if l.returncode != 0:
+            print('\n'.join([ln for ln in (l.stdout or '').splitlines()
+                             if ln.startswith(('FAIL', 'OK'))])[-2000:])
+
         # 配方表地基：本模组不得与原版 / 实例撞形；铜装备去重不得动到别的模组的产物
         for name, script in (('check_recipe_collisions', 'check_recipe_collisions.py'),
                              ('check_hcsurvival_conflict', 'check_hcsurvival_conflict.py')):
@@ -228,8 +313,14 @@ def main():
 
     say('\n=== 4/8 游戏进程 / 实例目录 ===')
     report(os.path.isdir(mods), 'mods 目录存在', mods)
-    running = game_running()
-    report(not running, '游戏已完全退出（否则换包后仍在跑旧包）')
+    busy = target_busy(dev, mods)
+    report(not busy, '本实例没有在跑的游戏（否则换包后仍在跑旧包）', busy)
+    dev_norm = os.path.normcase(dev)
+    others = [(p, g) for p, g in mc_clients()
+              if os.path.normcase(g.strip('"')) != dev_norm]
+    if others:
+        say('  （提示）另有 %d 个 MC 客户端在跑，但不在本实例，换包不受影响：%s'
+            % (len(others), ', '.join('PID %s %s' % (p, g or '未知目录') for p, g in others)))
     if args.no_install:
         say('\n=== --no-install：判据跑完，不动 mods/ ===')
         return finish()
@@ -245,7 +336,13 @@ def main():
         cur = jar_version_from_name(existing[0])
         report(bool(cur and cur != '?'), '现有包版本可识别（任意历史版本都允许覆盖）', cur)
     subdirs = [f for f in os.listdir(mods) if os.path.isdir(os.path.join(mods, f))]
-    report(not subdirs, 'mods/ 无子目录', subdirs)
+    if subdirs:
+        say('  （提示）mods/ 有子目录 %s。实测 Forge 47.4.32 只枚举 mods/ 顶层：这实例'
+            ' logs/debug.log 里「Considering mod file candidate」没有一条子目录路径，'
+            '而只存在于 mods/bak 的 appleskin / balm / Clumps 都没被加载 —— 那是玩家的停用区，'
+            '不是重复加载隐患（真正会崩的是顶层两个包声明同一 modId，见下一条）。' % subdirs)
+    report(len(modid_holders(mods)) <= 1, 'mods/ 顶层声明本模组 modId 的包至多一个',
+           modid_holders(mods))
 
     say('\n=== 6/8 其它模组 md5 快照 ===')
     others = {}
@@ -281,7 +378,8 @@ def main():
         if not os.path.isfile(path) or md5(path) != digest:
             changed.append(name)
     report(not changed, '其它模组全部原样在位', changed[:5] if changed else '%d 个未变' % len(others))
-    report(not [f for f in os.listdir(mods) if os.path.isdir(os.path.join(mods, f))], 'mods/ 仍无子目录')
+    report(modid_holders(mods) == [os.path.basename(src)], '换包后 mods/ 只有新包声明本模组 modId',
+           modid_holders(mods))
 
     return finish()
 

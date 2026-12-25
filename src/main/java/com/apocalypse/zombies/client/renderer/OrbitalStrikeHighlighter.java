@@ -661,6 +661,27 @@ public final class OrbitalStrikeHighlighter {
                     line(pose, lines, ix, gy + 0.05D, iz, ox, gy + 0.05D, oz,
                             CYAN_R, CYAN_G, CYAN_B, 0.45F + 0.40F * progress, 0, 1, 0);
                 }
+                // —— 参考包 SS-01 的锁定标（star_beam.fsh 的 P3.x / P1.y 两段）：
+                //    四道旋转长划随锁定收紧、内圈 24 格短划反向转、外圈 72 记刻度、一道带尾巴的雷达扫掠。
+                double timeSec = (gameTime + partial) / 20.0D;
+                double spin = timeSec * 0.8D;
+                double br = Mth.lerp(progress, strikeRadius * 0.46D, strikeRadius * 0.19D);
+                float lock = 0.35F + 0.60F * progress;
+                drawDashCircle(pose, lines, cx, gy + 0.06D, cz, br, 4, 0.42D, spin,
+                        CYAN_R, CYAN_G, CYAN_B, lock);
+                drawDashCircle(pose, lines, cx, gy + 0.06D, cz,
+                        Math.max(1.2D, strikeRadius * 0.11D), 24, 0.5D, -spin * 1.6D,
+                        CYAN_R, CYAN_G, CYAN_B, lock * 0.70F);
+                drawTicks(pose, lines, cx, gy + 0.06D, cz, r1 * 0.90D, r1, 72, spin * 0.35D,
+                        CYAN_R, CYAN_G, CYAN_B, lock * 0.45F);
+                drawSweep(pose, lines, cx, gy + 0.06D, cz, r1 * 0.24D, r1,
+                        timeSec * 0.35D * Math.PI * 2.0D, CYAN_R, CYAN_G, CYAN_B, lock * 0.85F);
+                // 中心十字：参考包只在最内一圈的环带里留两道直线
+                double crossR = Math.max(1.2D, strikeRadius * 0.13D);
+                line(pose, lines, cx - crossR, gy + 0.06D, cz, cx + crossR, gy + 0.06D, cz,
+                        1.0F, 1.0F, 1.0F, lock * 0.75F, 0, 1, 0);
+                line(pose, lines, cx, gy + 0.06D, cz - crossR, cx, gy + 0.06D, cz + crossR,
+                        1.0F, 1.0F, 1.0F, lock * 0.75F, 0, 1, 0);
                 // 抬头能看到平台下面有一颗弹体在充能
                 double chargeR = 0.8D + 2.2D * progress;
                 double chargeY = BEAM_TOP_Y + PLATFORM_HEIGHT - 1.6D;
@@ -1171,6 +1192,17 @@ public final class OrbitalStrikeHighlighter {
             groundRing(buffer, matrix, cx, gy + 0.09D, cz,
                     Math.max(beamR * 0.4D, outer - width), outer,
                     1.0F, 1.0F, 1.0F, 0.90F * (1.0F - fast) * (1.0F - fast), RING_SEGMENTS);
+        }
+        // —— 参考包那圈「一圈冲出画面」的超快细环：半径 R + age*v，宽度只有半格多，
+        //    颜色从绯白渐变到协议色（它的 ring 项是 mix(rose, accent, age/3)）
+        if (age < 30.0F) {
+            float k = 1.0F - age / 30.0F;
+            double rr = beamR + age * Math.max(2.0D, strikeRadius * 0.14D);
+            double wd = 0.55D + age * 0.10D;
+            float mix = Mth.clamp(age / 24.0F, 0.0F, 1.0F);
+            groundRing(buffer, matrix, cx, gy + 0.12D, cz, Math.max(0.2D, rr - wd), rr,
+                    1.0F, Mth.lerp(mix, 0.92F, CYAN_G), Mth.lerp(mix, 0.92F, CYAN_B),
+                    0.80F * k * k, RING_SEGMENTS * 2);
         }
         // —— 弹坑口余温环：余晖还在时一直亮着，慢慢熄灭
         if (glowAlpha > 0.01F) {
@@ -1683,6 +1715,66 @@ public final class OrbitalStrikeHighlighter {
     }
 
     /** 水平圆环：用 32 段折线近似（足够圆，且比真圆省顶点）。 */
+    /**
+     * 分格环：一整圈只画每格里的那一段。参考包锁定标的「四道旋转长划」和「24 格短划」
+     * 都是这个套路（它是深度重建 + step 门限，我们是线段 + 角度门限，形状一样）。
+     */
+    private static void drawDashCircle(PoseStack pose, VertexConsumer buffer,
+                                       double cx, double cy, double cz, double radius,
+                                       int dashes, double duty, double spin,
+                                       float r, float g, float b, float a) {
+        double sector = Math.PI * 2.0D / Math.max(1, dashes);
+        int per = 10;
+        for (int i = 0; i < dashes; i++) {
+            double a0 = spin + i * sector;
+            double a1 = a0 + sector * duty;
+            for (int s = 0; s < per; s++) {
+                double t0 = Mth.lerp(s / (double) per, a0, a1);
+                double t1 = Mth.lerp((s + 1) / (double) per, a0, a1);
+                line(pose, buffer,
+                        cx + Math.cos(t0) * radius, cy, cz + Math.sin(t0) * radius,
+                        cx + Math.cos(t1) * radius, cy, cz + Math.sin(t1) * radius,
+                        r, g, b, a, 0, 1, 0);
+            }
+        }
+    }
+
+    /** 径向刻度：r0 到 r1 之间一小段一小段的短划，绕一圈 count 记。 */
+    private static void drawTicks(PoseStack pose, VertexConsumer buffer,
+                                  double cx, double cy, double cz, double r0, double r1,
+                                  int count, double spin,
+                                  float r, float g, float b, float a) {
+        for (int i = 0; i < count; i++) {
+            double ang = spin + i * Math.PI * 2.0D / count;
+            double c = Math.cos(ang);
+            double s = Math.sin(ang);
+            line(pose, buffer, cx + c * r0, cy, cz + s * r0, cx + c * r1, cy, cz + s * r1,
+                    r, g, b, a, 0, 1, 0);
+        }
+    }
+
+    /**
+     * 雷达扫掠：一道亮头 + 沿圆周按 {@code exp(-d*14)} 衰减的尾巴（参考包同一个式子），
+     * 尾巴走不到半圈就基本看不见了，所以它读起来是「在扫」而不是一圈扇形。
+     */
+    private static void drawSweep(PoseStack pose, VertexConsumer buffer,
+                                  double cx, double cy, double cz, double r0, double r1,
+                                  double head, float r, float g, float b, float a) {
+        int steps = 36;
+        for (int i = 0; i < steps; i++) {
+            double d = i / (double) steps;
+            float k = (float) Math.exp(-d * 14.0D);
+            if (k < 0.02F) {
+                break;
+            }
+            double ang = head - d * Math.PI * 2.0D;
+            double c = Math.cos(ang);
+            double s = Math.sin(ang);
+            line(pose, buffer, cx + c * r0, cy, cz + s * r0, cx + c * r1, cy, cz + s * r1,
+                    r, g, b, a * k, 0, 1, 0);
+        }
+    }
+
     private static void drawCircle(PoseStack pose, VertexConsumer buffer,
                                    double cx, double cy, double cz, double radius,
                                    float r, float g, float b, float a) {

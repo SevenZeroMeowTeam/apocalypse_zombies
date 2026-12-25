@@ -17,6 +17,8 @@
     { "name": "Core", "type": "float", "count": 3, "values": [ 1.0, 0.98, 0.95 ] },
     { "name": "Body", "type": "float", "count": 3, "values": [ 1.0, 0.2, 0.12 ] },
     { "name": "Deep", "type": "float", "count": 3, "values": [ 0.62, 0.0, 0.02 ] },
-    { "name": "Scanline", "type": "float", "count": 1, "values": [ 0.0 ] }
+    { "name": "Scanline", "type": "float", "count": 1, "values": [ 0.0 ] },
+    { "name": "MinPix", "type": "float", "count": 1, "values": [ 0.0 ] },
+    { "name": "TopFade", "type": "float", "count": 1, "values": [ 0.06 ] }
   ]
 }

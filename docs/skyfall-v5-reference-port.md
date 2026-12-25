@@ -81,3 +81,27 @@
 | 合成器 | 主世界打一发 → `/orbitpost on` → 看冲击帧/bloom/色差；若黑屏自动关闭并 warn |
 | 回退 | `/orbitpost off` 或 `post_shader_experimental=false` |
 | 专服 | `skyfall_probe.py`（世界侧不受影响） |
+
+---
+
+## 5. 6.13.0 —— SS-01 轨道炮观感补齐（P2 收尾 + 冲击序列）
+
+参考包解包在 `%TEMP%\sstar\demo161\`（只读，不进 git）。这一轮只搬**做法与系数口径**，
+`star_beam.fsh` / `composite.fsh` 的贴图、文案、音效、模型一律不引用；新代码全部自写。
+
+| 参考包段落 | 它的做法 | 我们的落地 | 差异原因 |
+|---|---|---|---|
+| P1.x 竖直束 | 深度重建求 `raySegmentDist`，芯宽 `max(几何, 距离×像素×0.7)`，双层指数外晕 + 43/29Hz 闪动 | `orbit_beam.fsh` 新增 `MinPix`（Java 给「一像素等于多少世界格」），芯宽取几何与像素下限的大者，撑宽时按 `geo*2.5/w+0.35` 压暗 | 我们没有深度副本；但**像素下限**这件事不需要深度，收益最大（远景柱子不再退化成闪没的子像素线） |
+| P1.w 实体红柱 | 柱顶在 `Target.y+3000` 与坑底之间随能量插值 | 焚城命中段柱高 56 → 约 328 格（平台之上），`TopFade=0` 柱顶不淡出 | 参考包靠深度将柱子断在天上；我们直接插进天幕，视觉上是同一件事 |
+| P0.w 落点热斑 | `exp(-sqr(d/0.35+1.5p))` 白热芯 + `exp(-d/(1.8+6p))` 绯晕 + 地面压红 | 新增 `orbit_flare` 着色器，Java 画面向相机 quad，尺寸按世界格换算成像素 | 同一 shader 复用给三种光斑，省一遍深度 |
+| P1.z 天空闪光 | 投影 `Target.y + 20 + 8980×(1-p)^1.5` 那一点，画 `(1.2+3.5g)`px 芯、`(0.03+0.3g²)`×屏高十字臂、45° 斜叉、`6+40g`px 晕 | `orbit_flare` 的像素参数完全一致；位置由 Java 投影，相机背后不画（等价于它的 `z>0` 判据） | 参考包是全屏 pass 里投影；我们只画一张 quad，省掉整遍全屏 |
+| P3.x / P1.y 锁定标 | 4 道旋转长划（`abs(cos(spin*2))>0.72`）、24 格短划、72 记刻度、`exp(-fract(θ/TAU-t*0.35)*14)` 雷达尾迹、中心 1.2~3.8 环带十字 | `OrbitalStrikeHighlighter` 新增 `drawDashCircle` / `drawTicks` / `drawSweep`，角度门限与衰减式子照抄 | 我们用线段而不是像素覆盖：深度无关，且本来 `RenderType.lines()` 就是 1px |
+| P2.x 冲击环 | `R + age×160`，`exp(-abs(r-R_age)/(4+age×5))`，颜色 mix(绯白, accent) | `renderImpactRings` 增加一圈 30t 的超快细环，速度按弹坑半径折算 | 直接抄 160 会把环甩到 400 格外，看不见也白算 |
+| composite 冲击序列 | `Impact.y` 走 50 多格漫画换拍（红→橙→黄→白→青→品红 + 反相脉冲） | `OrbitalPostFx` 按 2 tick 一拍换 `ImpactMode`（反相 → 与半调网点交替 → 回本弹种主样式），强度跟着起伏 | 我们只有 6 种已验证的样式；换拍而不是加样式，风险为零 |
+
+**仍然不移植**：`star_gun.fsh` 的 941 行枪体（我们已有 `orbit_gun.fsh` 自绘 SDF 炮）、
+井壁黑体冷却与塌缩深渊（要深度）、天空压暗（要 sky 掩码，用 `renderColorGrade` 近似）、
+`title.glsl` 的 3D 标题字卡（那是演示片头，不是武器）。
+
+**验证**：`tools/glsl_check.py` 在本机 OpenGL 3.3（Moore Threads MTT S70）真编译 10/10 通过，
+`orbit_flare` 的 14 条 uniform 在链接后的 program 上全部查得到。游戏内目视**未验证**（本机起不了图形客户端）。

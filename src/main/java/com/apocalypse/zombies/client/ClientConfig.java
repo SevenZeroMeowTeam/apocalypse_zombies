@@ -33,6 +33,9 @@ import net.minecraftforge.fml.config.ModConfig;
  * {@link com.apocalypse.zombies.client.sky.SkyWeatherEffects}。游戏内配置界面
  * （ApocalypseConfigScreen）只遍历 COMMON 的 {@code Config.values()}，本 spec 的项
  * （和 films 一样）通过 {@code config/apocalypse_zombies-client.toml} 编辑。</p>
+ *
+ * <p>v6.12.0 加 {@code lang.auto_translate_mod_lang}：其它模组没中文的词条自动补中文
+ * （见 {@link AutoLangPatch}）。</p>
  */
 public final class ClientConfig {
 
@@ -76,6 +79,9 @@ public final class ClientConfig {
      * 不替换原版水贴图）。昼夜方位、雨势、距离都会影响亮度。
      */
     public static final ForgeConfigSpec.BooleanValue SKY_WATER_REFLECTIONS;
+
+    /** 其它模组的英文词条自动补中文（实现见 {@link AutoLangPatch}）。 */
+    public static final ForgeConfigSpec.BooleanValue AUTO_TRANSLATE_MOD_LANG;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -151,6 +157,19 @@ public final class ClientConfig {
                         "layer is masked to water surfaces via depth and fades out with rain, thunder",
                         "and distance. Natural-sky dimensions only. Needs realistic_sky_effects.")
                 .define("water_reflections", true);
+        builder.pop();
+
+        // v6.12.0：整合包里其它模组没给中文的词条，用离线生成的补丁表补上。
+        builder.comment("Automatic Chinese names for other mods' untranslated entries (v6.12.0).")
+                .push("lang");
+        AUTO_TRANSLATE_MOD_LANG = builder
+                .comment("Fill in Chinese names for items / blocks / creative tabs of the other mods in",
+                        "this pack that ship no zh_cn strings, from a table generated offline by",
+                        "tools/mod_lang_translate.py. Entries are added with putIfAbsent, so anything a",
+                        "mod author or a resource pack already translated keeps its own wording, and a",
+                        "name we could not compose with full confidence simply stays English (no invented",
+                        "names). Client-side display only; needs the game language to be zh_cn / zh_tw.")
+                .define("auto_translate_mod_lang", true);
         builder.pop();
         SPEC = builder.build();
     }

@@ -1,0 +1,24 @@
+{
+  "vertex": "apocalypse_zombies:orbit_flare",
+  "fragment": "apocalypse_zombies:orbit_flare",
+  "attributes": [ "Position", "UV0", "Color" ],
+  "samplers": [],
+  "uniforms": [
+    { "name": "ModelViewMat", "type": "matrix4x4", "count": 16,
+      "values": [1.0,0.0,0.0,0.0, 0.0,1.0,0.0,0.0, 0.0,0.0,1.0,0.0, 0.0,0.0,0.0,1.0] },
+    { "name": "ProjMat", "type": "matrix4x4", "count": 16,
+      "values": [1.0,0.0,0.0,0.0, 0.0,1.0,0.0,0.0, 0.0,0.0,1.0,0.0, 0.0,0.0,0.0,1.0] },
+    { "name": "ColorModulator", "type": "float", "count": 4, "values": [ 1.0, 1.0, 1.0, 1.0 ] },
+    { "name": "Half", "type": "float", "count": 1, "values": [ 1.0 ] },
+    { "name": "Pix", "type": "float", "count": 1, "values": [ 0.05 ] },
+    { "name": "Core", "type": "float", "count": 3, "values": [ 1.0, 0.92, 0.94 ] },
+    { "name": "Tint", "type": "float", "count": 3, "values": [ 1.0, 0.35, 0.18 ] },
+    { "name": "Strength", "type": "float", "count": 1, "values": [ 1.0 ] },
+    { "name": "CorePx", "type": "float", "count": 1, "values": [ 3.0 ] },
+    { "name": "ArmPx", "type": "float", "count": 1, "values": [ 0.0 ] },
+    { "name": "ThinPx", "type": "float", "count": 1, "values": [ 0.9 ] },
+    { "name": "HaloPx", "type": "float", "count": 1, "values": [ 20.0 ] },
+    { "name": "Diagonal", "type": "float", "count": 1, "values": [ 0.0 ] },
+    { "name": "GameTime", "type": "float", "count": 1, "values": [ 0.0 ] }
+  ]
+}

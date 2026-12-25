@@ -1,12 +1,17 @@
 #version 150
 
-// 轨道光柱 v5.1（移植参考包 star_beam.fsh 的体积渐变，改用世界空间圆柱 quad 提供径向坐标）。
+// 轨道光柱 v5.2（移植参考包 star_beam.fsh 的体积渐变，改用世界空间圆柱 quad 提供径向坐标）。
 //
 // 参考包用屏幕空间深度重建；我们不建深度副本（Embeddium 下风险高），改由 Java 画一根面向相机的
 // 圆柱 quad，UV0.x = 绕柱角度 / TAU，UV0.y = 沿柱高度 0..1，fsh 据此算 x = 面向相机程度。
 //
 // 算法照抄：四段体积渐变（heart 白热 / hot / red / deep）、绕柱能量条纹、边缘皮肤、
 // 空气雾、上下端淡出。
+//
+// v5.2 补上参考包 P1.x 那段真正让它「像一道打进天上的柱子」的东西：芯宽有「至少若干屏幕像素」
+// 的下限（MinPix），并配两层指数外晕与高频闪动。没有下限的话，柱子在 200 格外就退化成一条
+// 会闪烁、时有时无的子像素线；有了下限，远看仍是一条实芯亮线，而且被撑宽时芯会自动压暗，
+// 不会在近处糊成一个白块。
 
 uniform mat4 ModelViewMat;
 uniform mat4 ProjMat;
@@ -21,6 +26,8 @@ uniform vec3 Core;        // 中心色（白热）
 uniform vec3 Body;        // 主体色
 uniform vec3 Deep;        // 外缘色
 uniform float Scanline;   // 绕柱扫描线速度（0 = 关）
+uniform float MinPix;     // 该距离上一屏幕像素对应的世界格数（0 = 不做像素下限）
+uniform float TopFade;    // 顶端淡出占柱高的比例（0 = 不淡出，柱直插天上）
 
 in vec2 texCoord0;
 in vec4 vertexColor;
@@ -96,8 +103,23 @@ void main() {
     float skin = exp(-sqr(1.0 - x) * 7.0);
     c += Body * skin * 0.35;
 
-    // —— 上下端淡出：避免 quad 边界硬切
-    float cap = smoothstep(0.0, 0.06, h) * smoothstep(1.0, 0.94, h);
+    // —— 像素下限芯 + 双层外晕（参考包 P1.x）：离中心线的世界距离
+    if (MinPix > 0.0001) {
+        float off = (1.0 - x) * R;
+        float geo = R * (0.18 + 0.30 * clamp(Energy, 0.0, 1.5));
+        float w = max(geo, MinPix * 1.4);
+        // 被像素下限撑宽的远处，芯要压暗，否则整条柱都变成白块
+        float k = min(1.0, geo * 2.5 / w + 0.35);
+        float band = clamp(1.2 - off / w, 0.0, 1.0) * k;
+        float halo = exp(-off / (w * 5.0 + 0.4)) * 0.3 + exp(-off / (w * 30.0 + 4.0)) * 0.05 * (1.0 + 6.0 * Energy);
+        float flick = 0.85 + 0.15 * sin(GameTime * 43.0) * sin(GameTime * 29.0 + 1.3);
+        c += Core * (band * band * 3.2 + halo) * flick;
+        c += Body * band * 1.2 * flick;
+    }
+
+    // —— 上下端淡出：避免 quad 边界硬切（柱顶直插天上时不淡出）
+    float top = TopFade > 0.001 ? smoothstep(1.0, 1.0 - TopFade, h) : 1.0;
+    float cap = smoothstep(0.0, 0.06, h) * top;
     float alpha = clamp(Strength * (0.35 + 0.65 * faceT) * cap, 0.0, 1.0);
 
     // —— 空气雾：靠近柱壁时混一层主体色

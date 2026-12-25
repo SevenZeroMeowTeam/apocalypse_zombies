@@ -207,11 +207,28 @@ def main():
             beam_json = json.loads(z.read(beam_json_path))
         beam_uniforms = {u.get('name') for u in beam_json.get('uniforms', [])}
         beam_required = {'ModelViewMat', 'ProjMat', 'ColorModulator', 'GameTime', 'Radius',
-                         'Strength', 'Energy', 'Haze', 'Core', 'Body', 'Deep', 'Scanline'}
+                         'Strength', 'Energy', 'Haze', 'Core', 'Body', 'Deep', 'Scanline',
+                         'MinPix', 'TopFade'}
         missing_beam = sorted(beam_required - beam_uniforms)
         report(not missing_beam, '光柱声明全部 uniform', missing_beam[:4] if missing_beam else 'ok')
         report('Position' in (beam_json.get('attributes') or []), '光柱声明 Position 属性')
         report('UV0' in (beam_json.get('attributes') or []), '光柱声明 UV0 属性（径向坐标来源）')
+    # 6.13.0：像素尺光斑（落点热斑 + 天空那颗星）
+    for flare in ('orbit_flare.json', 'orbit_flare.vsh', 'orbit_flare.fsh'):
+        report(A + 'shaders/core/' + flare in names, '光斑 shader 存在 ' + flare)
+    flare_json_path = A + 'shaders/core/orbit_flare.json'
+    if flare_json_path in names:
+        with zipfile.ZipFile(jar) as z:
+            flare_json = json.loads(z.read(flare_json_path))
+        flare_uniforms = {u.get('name') for u in flare_json.get('uniforms', [])}
+        flare_required = {'ModelViewMat', 'ProjMat', 'ColorModulator', 'Half', 'Pix', 'Core',
+                          'Tint', 'Strength', 'CorePx', 'ArmPx', 'ThinPx', 'HaloPx',
+                          'Diagonal', 'GameTime'}
+        missing_flare = sorted(flare_required - flare_uniforms)
+        report(not missing_flare, '光斑声明全部 uniform（少一个就静默拿默认值）',
+               missing_flare[:4] if missing_flare else 'ok')
+        report(flare_json.get('attributes') == ['Position', 'UV0', 'Color'],
+               '光斑声明 Position/UV0/Color 属性')
     sky_json_path = A + 'shaders/core/orbit_sky.json'
     if sky_json_path in names:
         with zipfile.ZipFile(jar) as z:
@@ -413,6 +430,43 @@ def main():
         dirs[:] = [d for d in dirs if not d.startswith('.')]
     report(not src_stray, '资源树 src/main/resources 无工具状态目录 / 锁文件',
            src_stray[:3] if src_stray else '干净')
+
+    print('\n[12] 其它模组自动补中文的补丁表（v6.12.0）')
+    # 这张表由 tools/mod_lang_translate.py 离线生成（词表在 art/lang/glossary.json）。
+    # 门禁只判结构性红线：表在不在、能不能解析、指纹与内容对不对得上、有没有越界去改
+    # 本模组与原版的键。「表是否还和当前实例一致」这里判不了（要扫机器上的 mods/），
+    # 那条由 tools/_deploy_670.py 段 2 跑 `mod_lang_translate.py --check --mods-dir <实例>`。
+    tool = os.path.join(ROOT, 'tools', 'mod_lang_translate.py')
+    glossary = os.path.join(ROOT, 'art', 'lang', 'glossary.json')
+    report(os.path.isfile(tool), '生成器存在 tools/mod_lang_translate.py')
+    report(os.path.isfile(glossary), '词表存在 art/lang/glossary.json')
+    entry_path = 'data/apocalypse_zombies/auto_lang/entries.json'
+    if entry_path not in names:
+        report(False, '补丁表打进 jar')
+    else:
+        with zipfile.ZipFile(jar) as z:
+            payload = json.loads(z.read(entry_path).decode('utf-8'))
+        flat = {k: v for ns in payload.get('namespaces', {}).values() for k, v in ns.items()}
+        report(payload.get('version') == 1 and re.fullmatch(r'[0-9a-f]{16}',
+               str(payload.get('digest', ''))) is not None, '补丁表头字段合法',
+               'version=%s digest=%s' % (payload.get('version'), payload.get('digest')))
+        report(len(flat) >= 2200, '补丁表条目数 >= 2200', len(flat))
+        body = json.dumps(payload.get('namespaces', {}), ensure_ascii=False, sort_keys=True)
+        report(payload.get('digest') == hashlib.sha1(body.encode('utf-8')).hexdigest()[:16],
+               '补丁表指纹与内容一致（没被人手改过）', payload.get('digest'))
+        report(len(flat) == sum(len(v) for v in payload['namespaces'].values()),
+               '补丁表无重复键（命名空间与键总数一致）')
+        mine_keys = [k for k in flat if k.startswith('minecraft.')
+                     or k.startswith('apocalypse_zombies.')]
+        report(not mine_keys, '补丁表不碰本模组与原版的键', mine_keys[:3])
+        bad = [k for k, v in flat.items() if not re.search('[\u4e00-\u9fff]', str(v))]
+        report(not bad, '每条译文都含汉字', bad[:3])
+        # 物品/方块名 24 字够用；创造标签页要带上没译的模组品牌名（Pam's HarvestCraft 2 - 作物），
+        # 这类条目本来就该长，卡在 32 字防的是「整句话塞进标签」那种失控。
+        over = [(k, v) for k, v in flat.items()
+                if len(str(v)) > (32 if k.startswith('itemGroup.') else 24)]
+        report(not over, '每条译文长度合规（普通 24 字 / 标签页 32 字）',
+               ['%s(%d)' % (k, len(v)) for k, v in over[:3]])
 
     print()
     if FAILS:

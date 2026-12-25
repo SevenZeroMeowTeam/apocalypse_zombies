@@ -1,0 +1,20 @@
+#version 150
+
+// 轨道炮光斑 v5.2：面向相机的 quad，片元里把坐标换算成「屏幕像素」再画核/十字/斜叉/光晕。
+
+uniform mat4 ModelViewMat;
+uniform mat4 ProjMat;
+uniform vec4 ColorModulator;
+
+in vec3 Position;
+in vec2 UV0;
+in vec4 Color;
+
+out vec2 texCoord0;
+out vec4 vertexColor;
+
+void main() {
+    gl_Position = ProjMat * ModelViewMat * vec4(Position, 1.0);
+    texCoord0 = UV0;
+    vertexColor = Color * ColorModulator;
+}
