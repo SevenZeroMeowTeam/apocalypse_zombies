@@ -242,6 +242,10 @@ public final class ClientEvents {
         // 太空演出期间压掉本地降水：雨丝绕相机画，会悬在太空底前面。
         OrbitalCinematic.tickWeather(minecraft);
 
+        // 自动补中文的兜底：换语言 / F3+T 之后语言表会被换成新实例，补过的词条跟着旧实例丢掉。
+        // AutoLangPatch 自己挂在 MOD 总线（订阅的是 mod-bus 事件），tick 只能借这里的 FORGE 总线。
+        AutoLangPatch.tickFallback();
+
         // 落地余晖：弹坑上方的电青余烬（纯客户端粒子，飘 25 s）。要排在下面那些提前 return 之前 ——
         // 手里换成别的物品时，余烬也该继续飘。
         OrbitalAftermath.tick(minecraft);

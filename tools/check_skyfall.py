@@ -93,6 +93,131 @@ def jar_version(path):
     return m.group(1) if m else '?'
 
 
+def check_event_buses():
+    """静态核对 @Mod.EventBusSubscriber 的总线 ↔ @SubscribeEvent 的事件类型是否配错。
+
+    **为什么需要它**：MOD 总线那个 EventBus 带事件类型过滤，只收
+    `net.minecraftforge.fml.event.IModBusEvent`。往 `bus = Bus.MOD` 的类里塞一个游戏事件
+    （`TickEvent.ClientTickEvent` 之类），Forge 不是忽略它，而是在「register automatic
+    subscribers」阶段直接抛 `IllegalArgumentException` —— 模组进 ERROR 状态，**游戏启动即崩**。
+    本机开不了图形客户端，这类错编译期一点征兆都没有（6.13.0 就是这么翻的车）。
+    反方向同样致命但不报错：mod-bus 事件挂到 FORGE 总线上，永远不触发，特效静默失效。
+
+    做法：把「哪个事件类属于哪条总线」显式登记成两张表（按事件外层类名，嵌套事件逐级剥尾段查），
+    表里没有的一律 FAIL —— 逼着以后每加一个新事件订阅都先做一次总线判断，而不是等玩家那边崩。
+    """
+    mod_bus_events = {
+        'net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent',
+        'net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent',
+        'net.minecraftforge.fml.event.lifecycle.FMLDedicatedServerSetupEvent',
+        'net.minecraftforge.fml.event.lifecycle.FMLLoadCompleteEvent',
+        'net.minecraftforge.fml.event.config.ModConfigEvent',
+        'net.minecraftforge.client.event.RegisterClientReloadListenersEvent',
+        'net.minecraftforge.client.event.RegisterColorHandlersEvent',
+        'net.minecraftforge.client.event.RegisterGuiLayersEvent',
+        'net.minecraftforge.client.event.RegisterKeyMappingsEvent',
+        'net.minecraftforge.client.event.RegisterMenuScreensEvent',
+        'net.minecraftforge.client.event.RegisterParticleProvidersEvent',
+        'net.minecraftforge.client.event.RegisterShadersEvent',
+        'net.minecraftforge.client.event.EntityRenderersEvent',
+        'net.minecraftforge.client.event.TextureAtlasSpriteRegistryEvent',
+    }
+    forge_bus_events = {
+        'net.minecraftforge.event.TickEvent',
+        'net.minecraftforge.event.entity.EntityJoinLevelEvent',
+        'net.minecraftforge.event.entity.living.LivingAttackEvent',
+        'net.minecraftforge.event.entity.living.LivingDropsEvent',
+        'net.minecraftforge.event.entity.living.LivingHurtEvent',
+        'net.minecraftforge.event.entity.living.LivingEvent',
+        'net.minecraftforge.event.entity.living.MobSpawnEvent',
+        'net.minecraftforge.event.entity.player.PlayerEvent',
+        'net.minecraftforge.event.entity.player.PlayerInteractEvent',
+        'net.minecraftforge.event.level.BlockEvent',
+        'net.minecraftforge.event.level.ExplosionEvent',
+        'net.minecraftforge.client.event.ClientTickEvent',
+        'net.minecraftforge.client.event.ClientPlayerNetworkEvent',
+        'net.minecraftforge.client.event.InputEvent',
+        'net.minecraftforge.client.event.RegisterClientCommandsEvent',
+        'net.minecraftforge.client.event.RenderGuiEvent',
+        'net.minecraftforge.client.event.RenderGuiOverlayEvent',
+        'net.minecraftforge.client.event.RenderHandEvent',
+        'net.minecraftforge.client.event.RenderLevelStageEvent',
+        'net.minecraftforge.client.event.RenderLivingEvent',
+        'net.minecraftforge.client.event.ScreenEvent',
+        'net.minecraftforge.client.event.ViewportEvent',
+        'software.bernie.geckolib.event.GeoRenderEvent',
+    }
+    both = sorted(mod_bus_events & forge_bus_events)
+    report(not both, '总线登记表自相矛盾（同一事件两边都登记）', both[:3])
+
+    src_root = os.path.join(ROOT, 'src', 'main', 'java')
+    scanned = 0
+    unknown = []
+    mismatched = []
+    for base, _dirs, names in os.walk(src_root):
+        for name in names:
+            if not name.endswith('.java'):
+                continue
+            path = os.path.join(base, name)
+            with open(path, encoding='utf-8') as fh:
+                source = fh.read()
+            if '@Mod.EventBusSubscriber' not in source:
+                continue
+            rel = os.path.relpath(path, ROOT).replace('\\', '/')
+            imports = {}
+            for m in re.finditer(r'^import\s+(?:static\s+)?([\w.$]+)\s*;', source, re.M):
+                imports[m.group(1).rsplit('.', 1)[-1]] = m.group(1)
+            for ann in re.finditer(r'@Mod\.EventBusSubscriber\(([^)]*)\)', source, re.S):
+                bus = 'MOD' if re.search(r'Bus\.MOD\b', ann.group(1)) else 'FORGE'
+                tail = source[ann.end():]
+                decl = re.search(r'\bclass\s+(\w+)', tail, re.S)
+                if not decl:
+                    continue
+                start = tail.find('{', decl.end())
+                depth = 0
+                end = len(tail)
+                for i in range(start, len(tail)):
+                    if tail[i] == '{':
+                        depth += 1
+                    elif tail[i] == '}':
+                        depth -= 1
+                        if depth == 0:
+                            end = i
+                            break
+                for sub in re.finditer(r'@SubscribeEvent\b[^{;]*?\b\w+\s*\(\s*'
+                                       r'([A-Za-z_$][\w.$]*)', tail[start:end], re.S):
+                    scanned += 1
+                    raw = sub.group(1)
+                    if raw.split('.')[0] in imports:
+                        fqn = imports[raw.split('.')[0]] + raw[len(raw.split('.')[0]):]
+                    elif '.' in raw and raw.split('.')[0].islower():
+                        fqn = raw            # 签名里直接写了全限定名
+                    else:
+                        unknown.append('%s: %s 订阅未导入的类型 %s' % (rel, decl.group(1), raw))
+                        continue
+                    owner = fqn
+                    bus_of = None
+                    while owner:
+                        if owner in mod_bus_events:
+                            bus_of = 'MOD'
+                            break
+                        if owner in forge_bus_events:
+                            bus_of = 'FORGE'
+                            break
+                        owner = owner.rsplit('.', 1)[0] if '.' in owner else ''
+                    if bus_of is None:
+                        unknown.append('%s: %s(%s 总线) 订阅未登记的 %s'
+                                       % (rel, decl.group(1), bus, fqn))
+                    elif bus_of != bus:
+                        mismatched.append('%s: %s 挂在 %s 总线，却订阅 %s'
+                                          % (rel, decl.group(1), bus, fqn))
+    report(scanned > 0, '扫到事件订阅可核对', '%d 处' % scanned)
+    report(not unknown, '每个 @SubscribeEvent 的事件都已登记总线归属',
+           unknown[:4] if unknown else '%d 处已核对' % scanned)
+    report(not mismatched, 'MOD / FORGE 总线与事件类型全部匹配',
+           mismatched[:4] if mismatched else 'ok')
+
+
 def main():
     try:
         sys.stdout.reconfigure(encoding='utf-8', errors='replace')
@@ -467,6 +592,9 @@ def main():
                 if len(str(v)) > (32 if k.startswith('itemGroup.') else 24)]
         report(not over, '每条译文长度合规（普通 24 字 / 标签页 32 字）',
                ['%s(%d)' % (k, len(v)) for k, v in over[:3]])
+
+    print('\n[13] Forge 事件总线归属（防「启动即崩」）')
+    check_event_buses()
 
     print()
     if FAILS:

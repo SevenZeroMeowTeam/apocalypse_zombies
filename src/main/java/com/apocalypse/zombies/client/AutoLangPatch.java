@@ -12,12 +12,9 @@ import net.minecraft.util.GsonHelper;
 import net.minecraft.util.Unit;
 import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.TickEvent;
 import net.minecraft.client.Minecraft;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.event.config.ModConfigEvent;
-import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -116,16 +113,15 @@ public final class AutoLangPatch {
         Minecraft.getInstance().execute(AutoLangPatch::apply);
     }
 
-    /** 类上那个注解只挂 MOD 总线；tick 兜底要的是 FORGE 总线，这里手工把同一个类再挂一次。 */
-    @SubscribeEvent
-    public static void onClientSetup(FMLClientSetupEvent event) {
-        MinecraftForge.EVENT_BUS.register(AutoLangPatch.class);
-    }
-
-    /** 每 tick 一次「语言表换人了没」的判断（取个引用比一次身份），换过就重补。 */
-    @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.START || table == null || table.isEmpty()) {
+    /**
+     * 语言表换人了没的兜底判断（取个引用比一次身份），换过就重补。
+     *
+     * <p>由 {@code ClientEvents.onClientTick}（FORGE 总线）调用 —— 本类挂在 MOD 总线上，
+     * 在这里直接订阅 {@code TickEvent} 会让 Forge 在模组扫描阶段就抛
+     * {@code IllegalArgumentException}，整个模组加载失败。</p>
+     */
+    static void tickFallback() {
+        if (table == null || table.isEmpty()) {
             return;
         }
         try {

@@ -5,7 +5,7 @@ Forge 1.20.1 的末日僵尸模组。僵尸按全局等级与尸潮波次逐阶�
 
 | | |
 |---|---|
-| **当前版本** | `6.13.0` |
+| **当前版本** | `6.13.1` |
 | **Minecraft** | 1.20.1 |
 | **Forge** | 47.4.0+（开发机运行实例 47.4.27） |
 | **GeckoLib** | 4.8.4 —— **硬依赖**（`mandatory=true`），由玩家自行安装，本模组不捆绑 |
@@ -308,6 +308,32 @@ cp build/libs/apocalypse_zombies-<ver>.jar \
 ---
 
 ## 更新日志
+
+### 6.13.1 — 2026-12-26
+
+**修 6.12.0 留下的启动即崩：游戏客户端一开就 ERROR 在「Apocalypse Zombies has failed to load correctly」。**
+
+- 病因：`AutoLangPatch` 整个类挂在 MOD 总线（`@Mod.EventBusSubscriber(bus = Bus.MOD)`），
+  里面却订了一个 `TickEvent.ClientTickEvent`。MOD 总线的 EventBus 带事件类型过滤，只收
+  `IModBusEvent`；碰到游戏事件它不是跳过，而是在「register automatic subscribers」阶段直接抛
+  `IllegalArgumentException`，模组进 ERROR 状态 —— 后面所有事件都变成
+  「Cowardly refusing to send event … to a broken mod state」，客户端起不来。
+  原来那行 `MinecraftForge.EVENT_BUS.register(AutoLangPatch.class)` 也救不了：校验发生在
+  扫描期，比我们的手工注册早。
+- 改法：删掉 `AutoLangPatch` 里的 `onClientSetup` / `onClientTick`，把那段「语言表被换掉了没」
+  的兜底判断留成包内方法 `tickFallback()`，由本来就在 FORGE 总线的 `ClientEvents.onClientTick`
+  每 tick 调一次。补中文的行为不变：重载监听器 + `ModConfigEvent` 两条路照旧，换语言 / F3+T 之后
+  依旧自动重补。
+- 加门禁 `check_skyfall.py` 第 [13] 段：把「哪个事件类属于哪条总线」登记成两张表，扫全部
+  `@Mod.EventBusSubscriber` 类里的 `@SubscribeEvent`，总线配错就 FAIL，表里没登记的事件也 FAIL。
+  本机开不了图形客户端，这种错只有等玩家那边崩了才知道，所以宁可让新增订阅必须先过表。
+  已用「把错误写法塞回去」反向验证过：注入后该段立刻报
+  `AutoLangPatch 挂在 MOD 总线，却订阅 net.minecraftforge.event.TickEvent.ClientTickEvent`。
+- 顺带确认：崩溃日志里另外那串 `Cannot invoke "ToolType.action()" because "effectiveToolType" is null`
+  来自 WTHIT 的附加模组 **WTHIT Harvestability 2.2.0**（客户端 tick 里提示框取工具类型没判空），
+  是它自己的空指针，刷日志但不致命，与本模组无关。
+
+**这一版同样没有游戏内目视验证**（本机开不了图形客户端）：只做到编译、门禁、打包、装机校验。
 
 ### 6.13.0 — 2026-12-25
 
