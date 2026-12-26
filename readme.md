@@ -5,7 +5,7 @@ Forge 1.20.1 的末日僵尸模组。僵尸按全局等级与尸潮波次逐阶�
 
 | | |
 |---|---|
-| **当前版本** | `6.13.1` |
+| **当前版本** | `6.14.0` |
 | **Minecraft** | 1.20.1 |
 | **Forge** | 47.4.0+（开发机运行实例 47.4.27） |
 | **GeckoLib** | 4.8.4 —— **硬依赖**（`mandatory=true`），由玩家自行安装，本模组不捆绑 |
@@ -297,7 +297,7 @@ cp build/libs/apocalypse_zombies-<ver>.jar \
 | `player_mine` | **玩家一键挖掘**（1.1.81 起）：`enabled`（默认开）、`targets`（连带哪些方块：0 只矿石 / 1 矿石+自然方块 / 2 任何可挖方块）、`radius` / `max_blocks`（范围 / 上限 64）、`vein_only`（只连带连通矿脉）、`require_correct_tool`（工具不对口不连带）、`consume_durability`（扣耐久）、`sneak_disables`（潜行只挖一格）、`to_inventory`（产物进背包 —— 连带砸下来的那几格**和你亲手砸的那一格**都算，1.2.4 起）、`protected`（追加保护名单）、`highlight`（瞄准时把会连带的方块描边画出来，默认开）、`count`（瞄准时在准星下方显示「会连挖几格」，默认开） |
 | `player_fell` | **斧子一键砍伐**（6.3.0 起）：`enabled`（默认开）、`take_leaves`（连带清树冠，树叶不扣耐久，默认开）、`max_blocks`（原木+树叶合计上限，默认 128、最高 256）、`consume_durability`（每根原木扣 1 耐久，默认开）、`sneak_disables`（潜行只砍一格）、`to_inventory`（原木 / 树苗 / 苹果进背包）、`highlight` / `count`（绿色描边 + 准星下「会砍倒几格」）。斧头+原木的目标归它，一键挖掘自动让路 |
 | `compat` | **外家模组兼容**：`copper_recipe_dedup`（1.2.1 起，铜装备同形配方去重）、`restore_vanilla_recipes`（6.3.0 起，把 hcsurvival 用「1 个屏障」禁掉的原版石×5 / 木斧镐锄×3 假配方换回真原版配方；认不得的屏障假配方直接剔除） |
-| `orbital_strike` | **轨道打击遥控器**（1.2.5 起；2.0.0 起四种弹种）：`enabled`（总开关）、`radius`（基础选区半边长 1~96，各模式再乘倍率）、`damage`（中心伤害，半心单位）、`kill_chance`（每次命中秒杀几率 %）、`damage_mobs`、`destroy_blocks`、`destroy_mode`（`cube` / `column`）、`fall_ticks`、`cooldown`（冷却秒，按模式缩放）、`lock_ticks`（**前摇 tick，默认 140 = 7 s**）、`max_hardness`、`protected`、`cinematic_camera`、`break_bedrock`（**能否挖穿基岩，默认开**）、`default_mode`（`cannon` / `lance` / `gravity` / `storm` / `laser`）、`allow_mode_switch` |
+| `orbital_strike` | **轨道打击遥控器**（1.2.5 起；2.0.0 起四种弹种）：`enabled`（总开关）、`radius`（基础选区半边长 1~96，各模式再乘倍率）、`damage`（中心伤害，半心单位）、`kill_chance`（每次命中秒杀几率 %）、`damage_mobs`、`destroy_blocks`、`destroy_mode`（`cube` / `column`）、`fall_ticks`、`cooldown`（冷却秒，按模式缩放）、`lock_ticks`（**前摇 tick，默认 140 = 7 s**）、`max_hardness`、`protected`、`cinematic_camera`、`post_cinema`（**6.14 由 `post_shader_experimental` 改名并默认开**：FBO 后处理链，驱动报 GL 错误会自行永久关闭，运行时开关 `/orbitpost on|off`）、`strike_audio`（**6.14 新增，默认开**：命中前抽气 → 命中当拍留白 → 爆炸按声速 17 格/tick 延迟到达，全用原版录音，音量走「天气」滑条）、`break_bedrock`（**能否挖穿基岩，默认开**）、`default_mode`（`cannon` / `lance` / `gravity` / `storm` / `laser`）、`allow_mode_switch` |
 
 > **图形界面**：`模组列表 → 选中 Apocalypse Zombies → 配置`（1.1.79 起真能用了）——
 > 列出**全部 232 项配置**，布尔点开/关、数字直接填、列表用逗号分隔，点「完成」立刻写回上面那个 TOML 文件。
@@ -308,6 +308,54 @@ cp build/libs/apocalypse_zombies-<ver>.jar \
 ---
 
 ## 更新日志
+
+### 6.14.0 — 2026-12-26
+
+**轨道打击整体向 The Shooting Star Addition 2.0.1（Halley 彗星打击）看齐：后处理链默认打开、冲击帧按 tick 排、光柱全模式两段深度合成、加了配音层、弹坑改成碗形并补了冲击波。**
+
+对照参考包逐帧比过之后，差距不在某一块 shader 写得好不好，而在四处「结构性」的地方，这一版按这四处改：
+
+- **后处理链以前是关的。** `post_shader_experimental`（默认 `false`）改名成 `post_cinema` 并**默认开启**
+  —— 名字里的「experimental」早就名不副实，它是唯一的开关，关着就等于整层演出没有。
+  驱动兼容问题另有 `glGetError` 永久关闭兜底，不需要玩家自己踩。
+- **距离衰减以前是硬掉崖。** `OrbitalScreenFX` 原来是「160 格内满强度、之外直接 0」，所以运镜把镜头拉到
+  几百格外看彗星时，屏幕扭曲恰好消失。改成按弹坑半径缩放（近端 `radius/10`、远端 `radius/4`）并保留
+  `0.15` 强度下限，远处也有余韵。
+- **冲击以前是一条连续曲线。** 参考包命中后是**每 tick 换一帧**的漫画式冲击帧，我们原来是 2 tick 脉冲。
+  现在按模式各排 6 拍（`CANNON/LANCE/GRAVITY/STORM/LASER/PLANET` 各自的帧序列 + 奇偶强弱），
+  外加**定格帧**（新增 `hold` `TextureTarget`，命中那一 tick 拍一张画面按住约 5 tick，后处理在上面翻）、
+  1.3 峰值的**加性闪白**、以及拖到 90–180 tick 的长尾包络（`window()` 辅助函数取代散落的 `if (age < 12)`）。
+- **以前一次打击一个音都不放。** 新增 `client/audio/OrbitalStrikeAudio`：命中前 13 tick 抽气、命中当拍
+  **故意留白**、爆炸按声速 17 格/tick 延迟到达（越远画面炸完声音还在路上）、坠落段声源从天压到地、
+  命中后三次错落余震。音源全是原版录音，走「天气」滑条，`strike_audio=false` 整层关掉。
+
+光柱本体（`OrbitalBeam`）：
+
+- 六种模式**全都**补上贯通天顶的体积柱（原来只有轨道炮/重力/行星三种有，另外三种看着像地上贴了块高光），
+  并按模式收半径：激光 0.55、长枪 0.28、其余 0.38 倍全宽。
+- 学参考包的**两段 glow**：第一段 `GL_LEQUAL` 深度测试画本体（该被山挡就真被挡住），第二段
+  `NO_DEPTH_TEST` + `SRC_ALPHA/ONE` 加法混合画外扩晕。参考包**完全没有读深度缓冲**，就是这两段，
+  所以我们也不用在 Moore Threads 驱动上玩 FBO 深度重建那套危险动作。
+
+太空段（`OrbitalCinematic` / `OrbitalScreenFX`）：加了 3 段分镜（8→36→70 tick，各自 pull/height/FOV，
+段间 6–10 tick 平滑过渡）和分镜 FOV 偏移（`shotFovBias()` 接进 `impactFovPunch`），把「看一眼爆炸」
+变成「镜头自己切了三个机位」。`orbit_flare.fsh` 换成参考包的多瓣 PSF（`pow(c,160)/pow(c,22)/pow(c,4)`
+叠指数裙）加高光滚降，中心不再是一坨死白。
+
+命中结果（`OrbitalStrikeManager`）：
+
+- 弹坑从「正方形平挖」改成**碗形圆坑**：深度 `d·(1−k²)(1−0.3k²)`、边缘椭圆 + 抖动
+  `R·(1+0.05sin5θ+0.025sin11θ)`、并按地形取运动阻挡高度往下挖（不再切山尖、不再悬空）。
+  每列地板高度在 `LayerJob` 里缓存一次，扫描预算 `SCAN_PER_STEP=32768` 格/tick，坑外格子不占预算。
+- `damageArea` 之后入队一个 **36 tick 冲击波**（`BlastWave`）：波前 `front = R + 2.4R·((t−impact)/36)^0.6`
+  从内圈向外推，每个实体只推一次，伤害 `base·0.35·(1−s)²`，外抛 + 上抬，并标 `hurtMarked`
+  （避免掉落被抢夺 / 摔死归属错乱）。以前是命中那一 tick 一次性结算，周围怪物「凭空掉血」而没有被吹飞的过程。
+
+**这一版同样没有游戏内目视验证**（本机开不了图形客户端）：只做到编译（`compileJava` 通过）、
+GLSL 实机编译（`tools/glsl_check.py`）、门禁（`tools/check_skyfall.py` PASS，配置项 275→276）、
+打包与装机校验。装机后的自检路径：`/orbitpreview cannon`（六种模式各跑一遍，本地预览现在也会放配音，
+`playLocalSound` 纯客户端、不发包）；画面异常先 `/orbitpost off` 退回 GUI 近似层，再 `on` 切回来。
+真实一发打击用 `/apocalypse skyfall strikes` 看并发、`/apocalypse skyfall cancel` 中止。
 
 ### 6.13.1 — 2026-12-26
 
@@ -358,7 +406,7 @@ cp build/libs/apocalypse_zombies-<ver>.jar \
   `drawDashCircle` / `drawTicks` / `drawSweep`（原来是整圈线，读起来像「画了个圆」而不像「在锁定」）。
 - **命中多一圈超快细环**：参考包的 `R + age × 160` 那一下，我们按弹坑半径折算速度，30 tick 内从柱边冲到
   画面外，宽度只有半格多，颜色从绯白渐变到协议色。
-- **后处理的冲击帧改成换拍序列**（`OrbitalPostFx`，需 `post_shader_experimental = true`）：以前是单一样式
+- **后处理的冲击帧改成换拍序列**（`OrbitalPostFx`，当时需 `post_shader_experimental = true`；6.14 起键名 `post_cinema` 且默认开）：以前是单一样式
   淡出，现在按 2 tick 一拍 —— 头两拍反相顶格、中段隔拍插半调网点、尾段回本弹种主样式，
   强度也跟着起伏。参考包那种「手翻动画」感主要来自这里，不是来自更亮的闪光。
 - 门禁跟进：`tools/glsl_check.py` 增加 `orbit_flare` 真编译与 uniform 比对；`tools/check_skyfall.py`
@@ -1138,7 +1186,7 @@ MC 对 core shader 编译失败的处理是**静默不画**，所以玩家只看
   冲击帧用**局部自适应阈值**（与周围 8 点亮度比较），白闪时形状依然成立；冲击帧中心落在
   屏幕上真实落点，强度/变焦按协议分配。
 - 新增 `/orbitpost on|off` 运行时开关：画面异常时不必退出游戏即可切回纯 GUI 近似层。
-- 后处理仍默认关闭（`post_shader_experimental=false`，4.0.7 起的黑屏防线），
+- 后处理仍默认关闭（当时键名 `post_shader_experimental=false`，4.0.7 起的黑屏防线；6.14 改名 `post_cinema` 并默认开），
   `/orbitpost on` 或配置打开即可体验。
 - 门禁新增：天幕/合成器 uniform 完整性、include 引用、冲击帧调用检查。
 - 设计文档：[`docs/skyfall-v5-reference-port.md`](docs/skyfall-v5-reference-port.md)
@@ -1226,7 +1274,7 @@ MC 对 core shader 编译失败的处理是**静默不画**，所以玩家只看
 
 - 4.0.3~4.0.6 的 FBO 后处理链在部分显卡/Embeddium 组合上会导致打击画面全黑；
   4.0.4 的剔除/帧缓冲修复没有在所有环境生效，线上日志里没有崩溃、只有黑屏，无法继续盲修。
-- 配置键改名为 `[orbital_strike] post_shader_experimental`，**默认 false**；旧的
+- 配置键改名为 `[orbital_strike] post_shader_experimental`，**默认 false**；旧的（6.14 又改名 `post_cinema`，默认翻成 `true`）
   `post_shader=true` 会被忽略。打开后仍走同一套 GLSL，但多了 GL 错误自检：一旦
   `glGetError` 非 0 就永久关闭并写 warn。
 - 默认回退到 4.0.2 的纯 GUI 近似层（速度线/镜头光晕/墨迹冲击帧 + 动态 3D 舞台），

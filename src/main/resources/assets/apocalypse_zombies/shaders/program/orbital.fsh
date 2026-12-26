@@ -32,6 +32,8 @@ uniform float Exposure;      // 自动曝光开关 0/1
 uniform vec3 Accent;         // 冲击帧/色差的强调色（协议色）
 uniform vec2 ShaftPos;       // 光轴光源在屏幕上的位置（uv）
 uniform float ShaftStrength; // 光轴强度 0..1
+uniform sampler2D HoldSampler; // v6.14：定格帧 = 命中那一 tick 的画面快照
+uniform float HoldMix;         // 定格混合量 0..1（0 = 不读这张图）
 
 // 顶点阶段传来的屏幕坐标。
 // **必须写在上面那些函数之前** —— GLSL 要求「先声明后使用」，
@@ -286,13 +288,23 @@ void main() {
         color *= mix(1.0, ev, strength);
     }
 
+    // —— 定格（移植自参考包 HalleyFx.stoppedWorld）：把画面按回命中那一 tick 的快照，
+    //    之后的冲击帧 / 闪白 / 暗角继续盖在这张静止画面上。世界在动而画面不动，
+    //    这才是「分镜停住」；只有闪白的话读起来就是一次闪光，不是被打中了。
+    float holdMix = clamp(HoldMix, 0.0, 1.0) * strength;
+    if (holdMix > 0.001) {
+        color = mix(color, texture(HoldSampler, clamp(uv, 0.0015, 0.9985)).rgb, holdMix);
+    }
+
     // —— 冲击帧（移植自参考包，6 种样式 + 局部自适应阈值）
     float frameStrength = clamp(ImpactStrength, 0.0, 1.0) * strength;
     if (frameStrength > 0.001) {
         color = impactFrame(uv, OutSize, t, frameStrength, ImpactMode, Accent, ImpactCenter);
-    } else if (Flash > 0.001) {
-        // 没有冲击帧时，白闪按旧行为叠
-        color = mix(color, vec3(1.0, 0.975, 0.93), clamp(Flash, 0.0, 0.92) * strength);
+    }
+    // v6.14：白闪原来是「没有冲击帧才叠」，于是命中最亮的那几拍反而被冲击帧吃掉。
+    // 参考包是并行的：先换帧、再整屏加白，所以这里无条件叠加（加色而不是 mix）。
+    if (Flash > 0.001) {
+        color += vec3(1.0, 0.955, 0.9) * clamp(Flash, 0.0, 1.3) * 0.7 * strength;
     }
 
     // —— 分级：去饱和 → 对比压制 → 协议色调色

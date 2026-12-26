@@ -126,6 +126,41 @@ public final class OrbitalStrikeManager {
     }
 
     /**
+     * 冲击波队列（v6.14）。参考包的一击不是「瞬间把所有东西掀飞」，而是一圈向外摊开的面：
+     * {@code front = R + (reach−R)·((t−impact)/36)^0.6}，reach = R×3.4。于是靠中心的先动、
+     * 外围的实体在半秒后才被扫飞 —— 和「画面先亮、声音后到」是同一件事的两半。
+     *
+     * <p>这里只做<b>增量</b>：坑内（{@code d ≤ R}）仍然由 {@code damageArea} 当场结算，
+     * 波面只负责 {@code R < d ≤ 3.4R} 这一圈环带，避免把原有的中心伤害削掉。</p>
+     */
+    private static final List<BlastWave> BLAST_QUEUE = new ArrayList<>();
+    /** 波面到达的最远距离 = 落点半径 × 这个倍数（参考包 blast_reach=3.4）。 */
+    private static final double BLAST_REACH_FACTOR = 3.4D;
+    /** 波面从坑缘摊到最远要 36 tick。 */
+    private static final int BLAST_TICKS = 36;
+
+    private static final class BlastWave {
+        final ServerLevel level;
+        final Vec3 center;
+        final double inner;
+        final double reach;
+        final double baseDamage;
+        final UUID owner;
+        /** 已经被这一击扫过的实体（每个实体只吃一次波面）。 */
+        final java.util.Set<UUID> swept = new java.util.HashSet<>();
+        int tick;
+
+        BlastWave(ServerLevel level, Vec3 center, double inner, double baseDamage, UUID owner) {
+            this.level = level;
+            this.center = center;
+            this.inner = inner;
+            this.reach = inner * BLAST_REACH_FACTOR;
+            this.baseDamage = baseDamage;
+            this.owner = owner;
+        }
+    }
+
+    /**
      * 大范围破坏的分批任务队列。radius=24 时选区是 49×49×49 ≈ 11.7 万个方块 ——
      * 一个 tick 里全挖掉会把主线程卡死几秒，所以拆成每 tick 最多 {@link #BLOCKS_PER_TICK} 个，
      * 顺带获得「地面从中间向外一圈圈塌下去」的观感。
@@ -306,6 +341,9 @@ public final class OrbitalStrikeManager {
                 thunder.level.playSound(null, thunder.pos, SoundEvents.LIGHTNING_BOLT_THUNDER,
                         SoundSource.WEATHER, 2.2F, 0.55F);
             }
+        }
+        if (!BLAST_QUEUE.isEmpty()) {
+            tickBlastWaves();
         }
         if (!DESTROY_QUEUE.isEmpty()) {
             int budget = Math.max(500, Config.ORBITAL_STRIKE_BLOCK_BUDGET.get());
@@ -2360,12 +2398,16 @@ public final class OrbitalStrikeManager {
     }
 
     /**
-     * 逐层下削模式（默认）：以落点为圆心、半径 {@code r} 的方形区域，<b>一层（同高度的一整片）
+     * 逐层下削模式（默认）：以落点为圆心、半径 {@code r} 的圆形区域，<b>一层（同高度的一整片）
      * 挖完之后停 {@code layer_ticks} tick，再往下一层</b> —— 激光不是一炮到底，而是看得见地
      * 一层一层把弹坑磨深。深度与立方体模式一致（半径格）。
      *
      * <p>每层选区的格子数 (2r+1)² 超过每 tick 预算时，这一层会跨多个 tick 慢慢挖完，
      * 但绝不在本层没挖净时先动下一层 —— 「层」是原子单位。</p>
+     *
+     * <p>v6.14：方形圆筒换成参考包那只<b>碗</b> —— 边缘是带正弦起伏的撕裂轮廓、
+     * 深度按 {@code (1−k²)(1−0.3k²)} 收口、坑底逐列贴地形。原来那个底面水平的方筒
+     * 落在山坡上尤其假（坑里凭空多一块悬空的平台）。</p>
      */
     private static final class LayerJob implements DestroyJob {
         private final ServerLevel level;
@@ -2375,6 +2417,16 @@ public final class OrbitalStrikeManager {
         private final int topY;
         private final int bottomY;
         private final int layerTicks;
+        /** 每列要挖到哪个高度：{@code (2r+1)²} 网格，首层经过时算一次，之后每层只比一个整数。 */
+        private final short[] floorY;
+        private final int span;
+        /** 撕裂边缘的相位（用落点坐标做种子：同一坐标每次打出的坑形状一致）。 */
+        private final double edgePhase0;
+        private final double edgePhase1;
+        private static final short UNKNOWN = Short.MIN_VALUE;
+        private static final short OUTSIDE = Short.MIN_VALUE + 1;
+        /** 每 tick 最多扫过的格子数（含被跳过的空格），兜住大半径整层空转。 */
+        private static final int SCAN_PER_STEP = 32768;
         private int y;
         private int xi;
         private int zi;
@@ -2390,6 +2442,11 @@ public final class OrbitalStrikeManager {
             this.topY = Math.min(level.getMaxBuildHeight() - 1, center.getY() + 1);
             this.bottomY = Math.max(level.getMinBuildHeight(), center.getY() - radius);
             this.layerTicks = Math.max(1, Config.ORBITAL_STRIKE_LAYER_TICKS.get());
+            this.span = 2 * radius + 1;
+            this.floorY = new short[this.span * this.span];
+            java.util.Arrays.fill(this.floorY, UNKNOWN);
+            this.edgePhase0 = edgePhase(cx, cz, 73856093L, 19349663L);
+            this.edgePhase1 = edgePhase(cx, cz, 40503L, 87775L);
             this.y = topY;
             this.xi = -radius;
             this.zi = -radius;
@@ -2402,9 +2459,20 @@ public final class OrbitalStrikeManager {
                 return 0;
             }
             int processed = 0;
-            while (processed < budget && !done()) {
-                destroyOne(level, new BlockPos(cx + xi, y, cz + zi));
-                processed++;
+            int scanned = 0;
+            while (processed < budget && scanned < SCAN_PER_STEP && !done()) {
+                scanned++;
+                int idx = (xi + radius) * span + (zi + radius);
+                short floor = floorY[idx];
+                if (floor == UNKNOWN) {
+                    floor = computeFloor(xi, zi);
+                    floorY[idx] = floor;
+                }
+                // 坑外的列、以及本层已经挖穿的列，都不占挖掘预算（但计入 scanned 上限）
+                if (floor != OUTSIDE && y >= floor) {
+                    destroyOne(level, new BlockPos(cx + xi, y, cz + zi));
+                    processed++;
+                }
                 zi++;
                 if (zi > radius) {
                     zi = -radius;
@@ -2421,6 +2489,35 @@ public final class OrbitalStrikeManager {
                 }
             }
             return processed;
+        }
+
+        /**
+         * 这一列要挖到哪个高度。碗形 + 撕裂边缘照抄参考包：
+         * 边缘 {@code R·(1+0.05sin5θ+0.025sin11θ)}（五个大起伏套十一个小缺口，
+         * 读起来是「被撕开」而不是「圆规画的」），深度 {@code R·(1−k²)(1−0.3k²)}
+         * （中心最深、边缘趋零），坑底逐列取地表高度而不是整片水平。
+         *
+         * <p>地表只允许<b>向下</b>贴：起算面仍是瞄准高度，所以打空中/悬浮平台的旧行为不变。</p>
+         */
+        private short computeFloor(int xi, int zi) {
+            double d = Math.hypot(xi, zi);
+            double ang = Math.atan2(zi, xi);
+            double edge = radius * (1.0D + 0.05D * Math.sin(ang * 5.0D + edgePhase0)
+                    + 0.025D * Math.sin(ang * 11.0D + edgePhase1));
+            if (d > edge) {
+                return OUTSIDE;
+            }
+            int surface = Math.min(topY, Math.max(level.getMinBuildHeight() + 1,
+                    level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, cx + xi, cz + zi)));
+            double k = d / Math.max(1.0D, edge);
+            double drop = radius * (1.0D - k * k) * (1.0D - 0.3D * k * k);
+            return (short) Math.max(level.getMinBuildHeight(), Math.round(surface - drop));
+        }
+
+        /** 落点坐标 → 稳定的相位（0..2π）：同一坐标每次打出的坑轮廓一致，不同坐标不会重样。 */
+        private static double edgePhase(int cx, int cz, long kx, long kz) {
+            long h = ((cx * kx) ^ (cz * kz)) & 0xFFFFL;
+            return h / 65536.0D * Math.PI * 2.0D;
         }
 
         /** 每层收尾：中心一撮星火；每三层一声石头闷响，让「削下去」有节奏。 */
@@ -2509,6 +2606,52 @@ public final class OrbitalStrikeManager {
     }
 
     /**
+     * 推进所有在跑的冲击波。每 tick 一次实体查询，36 tick 后自己出队；
+     * 半径 24 的常规打击最远也就 80 格环带，代价远低于它换回来的「延迟感」。
+     */
+    private static void tickBlastWaves() {
+        Iterator<BlastWave> it = BLAST_QUEUE.iterator();
+        while (it.hasNext()) {
+            BlastWave wave = it.next();
+            wave.tick++;
+            double k = Math.pow(Mth.clamp((double) wave.tick / BLAST_TICKS, 0.0D, 1.0D), 0.6D);
+            double front = wave.inner + (wave.reach - wave.inner) * k;
+            AABB box = new AABB(wave.center.x, wave.center.y, wave.center.z,
+                    wave.center.x, wave.center.y, wave.center.z).inflate(wave.reach);
+            List<LivingEntity> targets = wave.level.getEntitiesOfClass(LivingEntity.class, box);
+            for (LivingEntity entity : targets) {
+                if (entity.isRemoved() || !entity.isAlive() || entity.isSpectator()
+                        || wave.swept.contains(entity.getUUID())) {
+                    continue;
+                }
+                Vec3 pos = entity.position();
+                double d = pos.distanceTo(wave.center);
+                if (d <= wave.inner || d > front) {
+                    continue;
+                }
+                wave.swept.add(entity.getUUID());
+                double s = Mth.clamp(1.0D - (d - wave.inner) / Math.max(1.0D,
+                        wave.reach - wave.inner), 0.0D, 1.0D);
+                DamageSource source = wave.level.damageSources().explosion(null,
+                        ownerPlayer(wave.level, wave.owner));
+                entity.hurt(source, (float) (wave.baseDamage * 0.35D * s * s));
+                if (!entity.isSpectator()) {
+                    Vec3 dir = pos.subtract(wave.center);
+                    double horiz = Math.max(1.0E-3D, Math.hypot(dir.x, dir.z));
+                    // 参考包口径：push = 1.0+2.6s，lift = 0.5+1.1s —— 外圈被轻轻掀起、
+                    // 内圈是被真正甩出去的，这一档差是「有冲击波」和「有魔法推力」的区别
+                    double push = 1.0D + 2.6D * s;
+                    entity.push(dir.x / horiz * push, 0.5D + 1.1D * s, dir.z / horiz * push);
+                    entity.hurtMarked = true;
+                }
+            }
+            if (wave.tick >= BLAST_TICKS) {
+                it.remove();
+            }
+        }
+    }
+
+    /**
      * 范围伤害。{@code damageMul} 来自天陨终端的威力滑条（1.0 = 不缩放），
      * 只乘常规伤害，不碰秒杀几率 —— 玩家调的是「打多疼」，不是「秒杀概率」。
      */
@@ -2564,6 +2707,9 @@ public final class OrbitalStrikeManager {
                 entity.hurtMarked = true;
             }
         }
+        // 坑外那圈环带不当场结算：排进波面队列，让它在接下来 36 tick 里一圈圈摊出去。
+        // 玩家因此会先看见闪光、再被半秒后到的气浪掀飞 —— 参考包「打中了」的体感大半来自这里。
+        BLAST_QUEUE.add(new BlastWave(level, center, max, base, owner));
     }
 
     private static Player ownerPlayer(ServerLevel level, UUID owner) {

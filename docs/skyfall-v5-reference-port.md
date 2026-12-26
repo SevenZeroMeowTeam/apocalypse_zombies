@@ -44,7 +44,7 @@
 - 安全网（4.0.3~4.0.6 黑屏的教训）：
   1. 每次 process 后 `glGetError`，非 0 即永久关闭并 warn；
   2. 新增 `/orbitpost on|off` 运行时切换，改配置不用重启；
-  3. **默认仍关闭**（`post_shader_experimental=false`），确认不黑再改默认。
+  3. ~~默认仍关闭（`post_shader_experimental=false`），确认不黑再改默认。~~ **6.14 已完成这一步**：键改名 `post_cinema`，默认 `true`。
 - 跳过：烧屏残影（需要 HoldSampler 多一张 FBO，收益/风险不成比例）。
 
 ### P2 — 实体光柱（下一轮，最大视觉增益）
@@ -79,7 +79,7 @@
 | 门禁 | `tools/check_skyfall.py`（新增 orbit_sky 新 uniform、orbital 新 uniform 声明检查） |
 | 天幕 | 进 `/apocalypse orbit laser` 抬头看：星星闪烁、银河尘带、月球、地球镜面高光 |
 | 合成器 | 主世界打一发 → `/orbitpost on` → 看冲击帧/bloom/色差；若黑屏自动关闭并 warn |
-| 回退 | `/orbitpost off` 或 `post_shader_experimental=false` |
+| 回退 | `/orbitpost off`（运行时秒关）或 `post_cinema=false`（6.14 起默认 `true`） |
 | 专服 | `skyfall_probe.py`（世界侧不受影响） |
 
 ---

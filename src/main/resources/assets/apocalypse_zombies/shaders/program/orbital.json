@@ -2,7 +2,7 @@
   "vertex": "apocalypse_zombies:orbital",
   "fragment": "apocalypse_zombies:orbital",
   "attributes": [ "Position" ],
-  "samplers": [ { "name": "DiffuseSampler" } ],
+  "samplers": [ { "name": "DiffuseSampler" }, { "name": "HoldSampler" } ],
   "uniforms": [
     { "name": "ProjMat", "type": "matrix4x4", "count": 16,
       "values": [1.0,0.0,0.0,0.0, 0.0,1.0,0.0,0.0, 0.0,0.0,1.0,0.0, 0.0,0.0,0.0,1.0] },
@@ -28,6 +28,7 @@
     { "name": "Exposure", "type": "float", "count": 1, "values": [ 0.0 ] },
     { "name": "Accent", "type": "float", "count": 3, "values": [ 1.0, 0.33, 0.06 ] },
     { "name": "ShaftPos", "type": "float", "count": 2, "values": [ 0.5, 0.5 ] },
-    { "name": "ShaftStrength", "type": "float", "count": 1, "values": [ 0.0 ] }
+    { "name": "ShaftStrength", "type": "float", "count": 1, "values": [ 0.0 ] },
+    { "name": "HoldMix", "type": "float", "count": 1, "values": [ 0.0 ] }
   ]
 }

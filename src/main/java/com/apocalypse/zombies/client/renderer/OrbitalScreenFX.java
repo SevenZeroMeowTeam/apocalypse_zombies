@@ -74,9 +74,15 @@ public final class OrbitalScreenFX {
     private static final float FIRE_FOV_PUNCH_DEGREES = 6.0F;
     /** 演出机位的长焦压缩：镜头拉出去的同时视野收窄几度（压扁空间、强调尺度）。 */
     private static final float CINEMATIC_FOV_DEGREES = 5.0F;
-    /** 白闪/色晕/泛光/FOV 在多少格内全强度，多少格外消失。 */
+    /** 白闪/色晕/泛光/FOV 在多少格内全强度，多少格外消失（v6.14 起只是**下限**，见 {@link #nearRadius()}）。 */
     private static final double NEAR_RADIUS = 40.0D;
     private static final double FAR_RADIUS = 160.0D;
+    /** 全强度半径 = 打击半径 × 这个倍数（参考包按 craterRadius 换算 500~1300 格作用范围）。 */
+    private static final double NEAR_FACTOR = 10.0D;
+    /** 消失半径 = 全强度半径 × 这个倍数（参考包天穹层 900 → 2000 格的平滑退场）。 */
+    private static final double FAR_FACTOR = 4.0D;
+    /** 再远也留这一档强度：参考包的 {@code proximity()} 下限就是 0.15，远处照样看得出「有人被砸了」。 */
+    private static final float MIN_STRENGTH = 0.15F;
     /** 我们自己的识别色：天基武器的电青（与选区框同色）。 */
     private static final int HUD_CYAN = 0x9BF7FF;
     /** 白热芯：所有「正在烧」的东西都用它提亮。 */
@@ -100,10 +106,18 @@ public final class OrbitalScreenFX {
     private OrbitalScreenFX() {
     }
 
-    /** 距离衰减：{@code NEAR_RADIUS} 内全强度，线性降到 {@code FAR_RADIUS} 外消失。 */
+    /** 距离衰减：{@code nearRadius()} 内全强度，平滑降到 {@code farRadius()} 外消失，但不低于 {@link #MIN_STRENGTH}。 */
     private static float distanceFalloff(Minecraft minecraft) {
         double distance = OrbitalStrikeClientState.distanceToPlayer();
-        return Mth.clamp((float) (1.0D - (distance - NEAR_RADIUS) / (FAR_RADIUS - NEAR_RADIUS)), 0.0F, 1.0F);
+        double near = nearRadius();
+        double far = Math.max(FAR_RADIUS, near * FAR_FACTOR);
+        float ramp = Mth.clamp((float) (1.0D - (distance - near) / (far - near)), 0.0F, 1.0F);
+        return Math.max(ramp, MIN_STRENGTH);
+    }
+
+    /** 全强度半径随本次打击的规模走：半径 96 的焚城在 160 格外的观众不该看到一场哑火。 */
+    private static double nearRadius() {
+        return Math.max(NEAR_RADIUS, OrbitalStrikeClientState.radius() * NEAR_FACTOR);
     }
 
     // ---------------------------------------------------------------- HUD
@@ -982,6 +996,12 @@ public final class OrbitalScreenFX {
         float weight = OrbitalCinematic.weight();
         if (weight > 0.001F) {
             event.setFOV(event.getFOV() - CINEMATIC_FOV_DEGREES * weight);
+        }
+        // v6.14：分镜换焦。俯冲那一刀给广角、拉开那一刀给长焦、贴地收尾给轻微广角 ——
+        // 数值由运镜层算，焦距和构图永远同一拍，不会「画面切了镜头没切」。
+        float shotFov = OrbitalCinematic.shotFovBias();
+        if (Math.abs(shotFov) > 0.01F) {
+            event.setFOV(event.getFOV() + shotFov);
         }
         if (!OrbitalStrikeClientState.isActive()) {
             return;

@@ -603,8 +603,10 @@ public final class Config {
     public static final ForgeConfigSpec.BooleanValue ORBITAL_STRIKE_STATIC_CARRIERS;
     /** 4.0.2：屏幕级演出强度（速度线/冲击帧/色差/光晕/调色），0~100，0 = 全关。 */
     public static final ForgeConfigSpec.IntValue ORBITAL_STRIKE_SCREEN_FX;
-    /** 4.0.3：是否启用轻量后处理 shader（径向模糊/色差/廉价 bloom/白闪/调色）。 */
+    /** v6.14：打击演出后处理（多 pass FBO：bloom 金字塔 / 冲击帧 / 变焦模糊 / 白闪 / 调色）。 */
     public static final ForgeConfigSpec.BooleanValue ORBITAL_STRIKE_POST_FX;
+    /** v6.14：打击配音（命中前抽气、命中当拍留白、爆炸按声速 17 格/tick 延迟到达）。 */
+    public static final ForgeConfigSpec.BooleanValue ORBITAL_STRIKE_AUDIO;
     /** v5.1：是否启用实体光柱 shader（移植参考包 star_beam 的四段体积渐变）。 */
     public static final ForgeConfigSpec.BooleanValue ORBITAL_STRIKE_BEAM_ENABLED;
     /** v6.0：是否用全屏 raymarch 的太空全景（替代旧的公告板式三维舞台）。 */
@@ -1496,11 +1498,20 @@ public final class Config {
                         "Drives radial speed lines, impact ink frames, chromatic edge split, lens flare",
                         "and colour grading; 0 disables the whole layer (useful for motion sickness).")
                 .defineInRange("screen_fx", 100, 0, 100);
-        ORBITAL_STRIKE_POST_FX = b.comment("[4.0.7] EXPERIMENTAL: multi-pass FBO post shader. OFF by default —",
-                        "4.0.3~4.0.6 在部分显卡/Embeddium 组合上会把打击画面刷成黑屏，原因仍未实机确认。",
-                        "关着时走 4.0.2 的纯 GUI 近似层（速度线/光晕/墨迹冲击帧），不会黑屏。",
-                        "只有你愿意帮忙测 GLSL 时才打开；打开后若黑屏，改回 false 即可恢复。")
-                .define("post_shader_experimental", false);
+        ORBITAL_STRIKE_POST_FX = b.comment("[6.14] Multi-pass FBO post chain for the strike cinema:",
+                        "bloom pyramid (5 down + 4 up), comic impact frames, zoom blur, chromatic split,",
+                        "auto-exposure and colour grading. ON by default from 6.14 — it used to hide behind",
+                        "post_shader_experimental=false, so the whole layered look never reached the screen.",
+                        "It switches itself off permanently if the driver reports a GL error (watch the log for",
+                        "[天陨] 后处理), and /orbitpost off is the instant runtime kill switch.",
+                        "Set false to fall back to the 4.0.2 GUI-approximation layer (never goes black).")
+                .define("post_cinema", true);
+        ORBITAL_STRIKE_AUDIO = b.comment("[6.14] Strike sound design, sequenced like the reference pack:",
+                        "the air is sucked out ~13 ticks before touchdown, the impact tick itself stays SILENT,",
+                        "and the blast arrives late -- at 17 blocks/tick (the real speed of sound), so a far",
+                        "strike flashes first and roars a second later. Uses vanilla recordings only.",
+                        "Set false for a silent strike; the volume follows the Weather slider.")
+                .define("strike_audio", true);
         ORBITAL_STRIKE_BEAM_ENABLED = b.comment("[5.1] Entity beam shader: the strike column drawn as a world-space",
                         "cylinder with the reference pack's four-band volumetric gradient (heart / hot / body /",
                         "deep), energy streaks, skin and haze. Applies to cinder / quarantine / black_rain.",
@@ -1529,8 +1540,10 @@ public final class Config {
                         "point. False = only the caster sees the film; everyone still sees the world effects.")
                 .define("broadcast_films", true);
         ORBITAL_STRIKE_BROADCAST_RADIUS = b.comment("[v4.0 P3] How far from the impact point the cutscene is broadcast,",
-                        "in blocks. Keep it at or below the camera's own 160-block window.")
-                .defineInRange("broadcast_radius", 160, 32, 256);
+                        "in blocks. Since 6.14 the camera window scales with the strike's own radius",
+                        "(10x, 160 minimum), so this must be at least as large or distant players get the",
+                        "world effects without the film that explains them.")
+                .defineInRange("broadcast_radius", 900, 32, 2048);
         ORBITAL_STRIKE_MAX_CONCURRENT = b.comment("[v4.0 P3] How many strikes may be in flight at the same time.",
                         "Extra requests are refused (and told so) instead of stacking up.")
                 .defineInRange("max_concurrent_strikes", 2, 1, 8);

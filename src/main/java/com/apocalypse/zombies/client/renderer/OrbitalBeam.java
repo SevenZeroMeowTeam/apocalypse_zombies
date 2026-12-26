@@ -18,6 +18,7 @@ import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
+import org.lwjgl.opengl.GL11;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import net.minecraftforge.client.event.RegisterShadersEvent;
@@ -95,14 +96,13 @@ public final class OrbitalBeam {
         }
 
         OrbitalStrikeMode mode = com.apocalypse.zombies.client.OrbitalStrikeClientState.mode();
-        // 只有三种协议用实体柱：焚城 / 隔离 / 黑雨
+        // v6.14：六种弹式都画体积柱。原来只有焚城/隔离/黑雨三种有实体柱，另外三种
+        // 在屏幕上是「一条线 + 几个环」，而参考包不管哪个技能都有一根有厚度、会被地形挡住的光体
+        // —— 这是「我们的打击像贴图、它的不像」里最直观的一条。
         boolean isCannon = mode == OrbitalStrikeMode.CANNON
                 && "cinder".equals(StrikeProtocols.protocolFor(mode).id());
         boolean isGravity = mode == OrbitalStrikeMode.GRAVITY;
         boolean isPlanet = mode == OrbitalStrikeMode.PLANET;
-        if (!isCannon && !isGravity && !isPlanet) {
-            return;
-        }
 
         long elapsed = com.apocalypse.zombies.client.OrbitalStrikeClientState.elapsed();
         int lockTicks = com.apocalypse.zombies.client.OrbitalStrikeClientState.lockTicks();
@@ -175,7 +175,7 @@ public final class OrbitalBeam {
             } else {
                 strength = 0.55F;
             }
-        } else {
+        } else if (isCannon) {
             // 焚城：动能弹通道 —— 锁定末段一根细瞄准线，命中后是主柱
             coreR = 1.0F; coreG = 0.98F; coreB = 0.92F;
             deepR = 0.62F; deepG = 0.0F; deepB = 0.02F;
@@ -198,6 +198,28 @@ public final class OrbitalBeam {
                 // 只在锁定最后 25% 出现瞄准线
                 strength = p < 0.75F ? 0.0F : (p - 0.75F) / 0.25F * 0.35F;
                 energy = 0.6F;
+            }
+        } else {
+            // 矛 / 光束 / 巢群：形态各异但都必须有「一根有厚度的光」，参数按弹式分档
+            boolean isLaser = mode == OrbitalStrikeMode.LASER;
+            boolean isLance = mode == OrbitalStrikeMode.LANCE;
+            radius = fullR * (isLaser ? 0.55D : isLance ? 0.28D : 0.38D);
+            topY = SKY_TOP_Y + (isLaser ? 4.0D : 2.0D);
+            topFade = 0.0F;
+            coreR = 1.0F; coreG = 0.96F; coreB = 0.90F;
+            // 深层色取协议色本身，只有焚城/黑雨那种「烧红」才用固定暖色
+            deepR = Math.max(0.18F, bodyR); deepG = bodyG * 0.35F; deepB = bodyB * 0.30F;
+            haze = isLaser ? 1.15F : 0.85F;
+            scanline = isLance ? 0.55F : 0.15F;
+            if (impactAge >= 0) {
+                float age = impactAge + partial;
+                // 光束是持续照射，柱子塌得慢；矛和巢群按命中一次性收掉
+                strength = Mth.clamp(1.0F - age / (isLaser ? 26.0F : 16.0F), 0.0F, 1.0F);
+                energy = isLaser ? 1.35F : 1.0F;
+            } else {
+                float p = Mth.clamp((float) elapsed / Math.max(1, lockTicks), 0.0F, 1.0F);
+                strength = p < 0.6F ? 0.0F : (p - 0.6F) / 0.4F * 0.45F;
+                energy = 0.7F;
             }
         }
 
@@ -242,7 +264,24 @@ public final class OrbitalBeam {
             RenderSystem.depthMask(false);
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
 
+            // —— v6.14 两批绘制（照抄参考包 GlowBatch 的 GLOW / GLARE 两批，它压根没读深度缓冲）：
+            //    第一批开深度测试（LEQUAL），光柱被山体和建筑正确挡住 —— 这一批让柱子在「世界里」；
+            //    第二批关深度、只留四成强度、外扩一圈，光因此溢出到遮挡物背后。
+            //    只有第一批像一根实心管子，只有第二批像贴在屏幕上的一张贴纸，
+            //    两批叠起来才是参考包那种「有体积、又在发光」的光柱。
+            RenderSystem.enableDepthTest();
+            GL11.glDepthFunc(GL11.GL_LEQUAL);
             drawCylinder(pose, cx, baseY, cz, radius, topY - baseY, tr, tg, tb);
+
+            RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA,
+                    GlStateManager.DestFactor.ONE,
+                    GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE);
+            RenderSystem.disableDepthTest();
+            shader.safeGetUniform("Strength").set(strength * 0.40F);
+            shader.safeGetUniform("Energy").set(energy * 0.85F);
+            drawCylinder(pose, cx, baseY - 0.05D, cz, radius * 1.4D, topY - baseY + 0.05D, tr, tg, tb);
+            shader.safeGetUniform("Strength").set(strength);
+            shader.safeGetUniform("Energy").set(energy);
 
             // 光斑是加色的（参考包也是把 glow 直接加到画面上），换完要在 finally 里还原
             RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA,
@@ -253,8 +292,9 @@ public final class OrbitalBeam {
                 drawContactHalo(pose, camera, cx, baseY, cz, fullR, age,
                         coreR, coreG, coreB, bodyR, bodyG, bodyB, (float) time);
             }
-            if (flare != null && mode == OrbitalStrikeMode.CANNON) {
-                // 参考包里那颗「星」：前摇/坠落段一路压下来，命中后再一路飞回去
+            if (flare != null) {
+                // 参考包里那颗「星」：前摇/坠落段一路压下来，命中后再一路飞回去。
+                // v6.14 起六种弹式都有 —— 天上「有个东西正在下来」这件事，本来就不该只属于动能弹。
                 float grow;
                 if (impactAge >= 0) {
                     grow = Mth.clamp(1.0F - (impactAge + partial) / 26.0F, 0.0F, 1.0F);
@@ -273,6 +313,8 @@ public final class OrbitalBeam {
             shader = null;
             flare = null;
         } finally {
+            // 深度函数不再改回 LESS：GL_LEQUAL 就是原版各 RenderType 清理状态后的默认值，
+            // 在这里改回去反而会让后续批次和原版不一致。
             RenderSystem.enableDepthTest();
             RenderSystem.depthMask(true);
             RenderSystem.enableCull();

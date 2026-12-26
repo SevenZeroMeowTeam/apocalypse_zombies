@@ -62,10 +62,42 @@ public final class OrbitalCinematic {
     private static final int SOUL_OUT_TICKS = 24;
     /** 落地后机位绕目标点慢摇的角速度（度/tick；40 tick 共 10°）。 */
     private static final double DRIFT_DEGREES_PER_TICK = 0.25D;
-    /** 玩家离目标超过这个距离就不演（与屏幕特效的 160 格衰减半径一致，远处看了也是白看）。 */
+    /** 玩家离目标超过这个距离就不演（v6.14 起按打击规模放大，见 {@link #cinematicRange()}）：
+     *  远处抢镜头只会让人找不到自己人在哪。 */
     private static final double MAX_DISTANCE = 160.0D;
+    /** 演出窗口 = 打击半径 × 这个倍数，与屏幕特效层的「全强度半径」同一条线（{@code OrbitalScreenFX.NEAR_FACTOR}）。 */
+    private static final double RANGE_FACTOR = 10.0D;
+
+    /** 这次打击允许拉镜头的距离上限。 */
+    private static double cinematicRange() {
+        return Math.max(MAX_DISTANCE, OrbitalStrikeClientState.radius() * RANGE_FACTOR);
+    }
     /** 注视点比落点抬高多少（半径比例）：机位看得稍微偏上，光柱与弹坑同框。 */
     private static final double LOOK_UP_FACTOR = 0.3D;
+
+    /**
+     * 命中后的分镜表（v6.14）。参考包的镜头之所以像动画番剧，不是因为它飘得顺，
+     * 而是因为它在<b>切镜</b>：{@code FilmView} 一条片子里切 8 刀，每刀换一个构图和焦距，
+     * 刀与刀之间只用 6~10 tick 过渡。我们原来从升空到回位是<b>一条连续曲线</b>，
+     * 于是再远再高也只读成「镜头在飘」，读不出「这几个画面是有意框给你的」。
+     *
+     * <p>每行：{@code {起始 phase, 水平距离 = a + b·R, 高度 = c + d·R, FOV 偏移, 过渡 tick}}，
+     * phase = 命中后 tick。三刀分别是：俯冲到坑边上空（广角、糊脸）、
+     * 拉开成侧拍长焦（看整块地形被掀掉）、贴地绕坑（余烬收尾）。</p>
+     */
+    private static final double[][] SHOTS = {
+            {8.0D, 26.0D, 0.90D, 18.0D, 1.30D, 16.0D, 6.0D},
+            {36.0D, 70.0D, 2.20D, 96.0D, 1.60D, -14.0D, 8.0D},
+            {70.0D, 44.0D, 1.60D, 10.0D, 0.35D, 4.0D, 8.0D},
+    };
+
+    /** 本帧分镜带来的 FOV 偏移（度），已由 {@link #apply} 乘上演出权重。 */
+    private static float lastShotFov;
+
+    /** 分镜的 FOV 偏移：HUD/相机外部读它，和机位移动同一拍，不会出现「画面切了焦距没切」。 */
+    public static float shotFovBias() {
+        return lastShotFov;
+    }
 
     /** 机位距离（半径 24 → 44 格；半径小打击也小，机位跟着收）。 */
     private static double pullDistance(int radius) {
@@ -174,6 +206,8 @@ public final class OrbitalCinematic {
 
     /** 每帧渲染调用（在 {@code OrbitalScreenFX.shakeCamera} 之前，让落地震动叠在演出机位上）。 */
     public static void apply(ViewportEvent.ComputeCameraAngles event, Minecraft minecraft) {
+        // 每帧先清掉分镜焦距，下面命中段若落在某一刀里再写回（回位/停用时必须归零）
+        lastShotFov = 0.0F;
         // v4.0 P3-c：观众在客户端配置里关掉了过场广播 —— 镜头永远留在他自己眼里。
         // 世界特效、HUD 旁观横幅、相位/取消包都照常，只是不拉机位；权重归零也顺带让
         // 太空舞台、黑边与 FOV 压缩一起停用（它们都读 lastWeight）。
@@ -194,7 +228,7 @@ public final class OrbitalCinematic {
         }
         if (minecraft.player == null || minecraft.level == null
                 || minecraft.player.isSpectator() || !Config.ORBITAL_STRIKE_CINEMATIC.get()
-                || OrbitalStrikeClientState.distanceToPlayer() > MAX_DISTANCE) {
+                || OrbitalStrikeClientState.distanceToPlayer() > cinematicRange()) {
             lastWeight = 0.0F;
             disengage(minecraft);
             return;
@@ -253,6 +287,27 @@ public final class OrbitalCinematic {
         Vec3 anchor = Vec3.atCenterOf(OrbitalStrikeClientState.target());
         double pull = Mth.clamp(radius * 2.0D + 34.0D, 72.0D, 150.0D);
         double height = Math.max(anchor.y + 92.0D, SOUL_HEIGHT) - anchor.y;
+        // —— 命中后的三刀分镜。每刀用 shot.blend tick 从「上一刀的构图」过渡到「这一刀」，
+        //    刀内保持不变：所以观众看到的是几个被框好的画面，而不是一条一直在飘的曲线。
+        if (elapsedAfterImpact >= 0.0D) {
+            for (int i = 0; i < SHOTS.length; i++) {
+                double[] shot = SHOTS[i];
+                if (elapsedAfterImpact + 1.0E-6D < shot[0]) {
+                    break;
+                }
+                double[] prev = i == 0 ? null : SHOTS[i - 1];
+                double fromPull = prev == null ? pull : prev[1] + prev[2] * radius;
+                double fromHeight = prev == null ? height : prev[3] + prev[4] * radius;
+                double fromFov = prev == null ? 0.0D : prev[5];
+                double toPull = shot[1] + shot[2] * radius;
+                double toHeight = shot[3] + shot[4] * radius;
+                float k = smooth((float) Mth.clamp(
+                        (elapsedAfterImpact - shot[0]) / Math.max(1.0D, shot[6]), 0.0D, 1.0D));
+                pull = Mth.lerp(k, (float) fromPull, (float) toPull);
+                height = Mth.lerp(k, (float) fromHeight, (float) toHeight);
+                lastShotFov = Mth.lerp(k, (float) fromFov, (float) shot[5]) * ease;
+            }
+        }
         double lookX = anchor.x;
         double lookY = anchor.y + radius * LOOK_UP_FACTOR;
         double lookZ = anchor.z;
@@ -372,7 +427,7 @@ public final class OrbitalCinematic {
         if (!isSpaceShot() || !Config.ORBITAL_STRIKE_CINEMATIC.get()
                 || !OrbitalStrikeClientState.isActive() || minecraft.player == null || minecraft.level == null
                 || minecraft.player.isSpectator()
-                || OrbitalStrikeClientState.distanceToPlayer() > MAX_DISTANCE) {
+                || OrbitalStrikeClientState.distanceToPlayer() > cinematicRange()) {
             return false;
         }
         double elapsed = OrbitalStrikeClientState.elapsed();
