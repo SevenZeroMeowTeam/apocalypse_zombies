@@ -13,6 +13,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -48,6 +49,10 @@ public class PaleLilyZombie extends FxEliteZombie {
 
     private static final double NOVA_RADIUS = 4.4D;
     private static final double NOVA_DAMAGE = 9.0D;
+
+    /** 光环时长（tick）：都长于基类的 40t 周期，圈内不断档、出圈 1~1.5s 后自然掉。 */
+    private static final int AURA_ALLY_DURATION = 70;
+    private static final int AURA_FOE_DURATION = 60;
 
     public PaleLilyZombie(EntityType<? extends Zombie> type, Level level) {
         super(type, level);
@@ -95,15 +100,24 @@ public class PaleLilyZombie extends FxEliteZombie {
     }
 
     /**
-     * 剪辑原生长度（秒 → tick）与技能时长对不上，用控制器速度把「出招那一刻」挪到命中点：
-     * double_rake 19t / 20t 正好；swing_hand 7.6t 放慢到约 22t，甩手落在第 11t；
-     * overhead_slam 24t 放慢到约 51t，下砸落在第 30t（百花阵的引爆点）。
+     * 剪辑原生长度和技能时长对不上，用控制器速度把「动作最大那一帧」挪到命中点。
+     * 数值是拿 {@code animations/pale_lily.animation.json} 的关键帧插值量出来的（峰值位置按
+     * 全骨骼旋转+位移的累计偏差算）：
+     * <ul>
+     *   <li>double_rake 原长 19.2t、峰值在第 39%（7.5t）→ 0.85 倍速 = 峰值 8.8t，正对 LILY_RAKE
+     *       的第 9t 命中；整段 22.6t，比 20t 的招式长 2.6t，切掉的是收势，看不出断。</li>
+     *   <li>lunging_bite 原长 20t、峰值 54%（10.8t）→ 1.0 倍速正好压住 LILY_BLADES 的第 11t
+     *       齐射点。它 21 根骨头、全身前扑，比只甩手的 swing_hand 更配「把刃甩出去」。</li>
+     *   <li>overhead_slam 原长 24t、峰值 52%（12.5t）→ 0.42 倍速 = 峰值 29.8t，正好是百花阵
+     *       引爆的第 30t；整段 57t 收在 66t 的招式里，剩下的时间接 idle 呼吸。</li>
+     * </ul>
+     * 三段剪辑的末帧都回到首帧（量过，偏差 0），所以接 idle 不会跳。
      */
     @Override
     protected String castClip(EliteAbility ability) {
         return switch (ability) {
             case LILY_RAKE -> "double_rake";
-            case LILY_BLADES -> "swing_hand";
+            case LILY_BLADES -> "lunging_bite";
             case LILY_NOVA -> "overhead_slam";
             default -> null;
         };
@@ -112,22 +126,22 @@ public class PaleLilyZombie extends FxEliteZombie {
     @Override
     protected float castSpeed(EliteAbility ability) {
         return switch (ability) {
-            case LILY_RAKE -> 1.0F;
-            case LILY_BLADES -> 0.35F;
-            case LILY_NOVA -> 0.47F;
+            case LILY_RAKE -> 0.85F;
+            case LILY_BLADES -> 1.0F;
+            case LILY_NOVA -> 0.42F;
             default -> 1.0F;
         };
     }
 
-    /** 普攻借源包的突咬：20t 的剪辑压进 14t 窗口，看着就是一记前扑。 */
+    /** 普攻用 swing_hand：原长 7.6t、峰值 1.7t，正好是命中那一 tick 手上就有动作。 */
     @Override
     protected String meleeClip() {
-        return "lunging_bite";
+        return "swing_hand";
     }
 
     @Override
     protected float meleeSpeed() {
-        return 1.4F;
+        return 1.0F;
     }
 
     @Override
@@ -138,6 +152,37 @@ public class PaleLilyZombie extends FxEliteZombie {
     @Override
     protected String idleClip() {
         return "idle";
+    }
+
+    // ------------------------------------------------------------------ 光环
+
+    /**
+     * 花粉领域。她一站着不动就在给周围的僵尸上「护甲 + 腿脚」，同时把玩家泡在花粉里：
+     * 缓慢 + 挖掘疲劳 —— 打不动、跑不快，正好逼玩家优先切掉她而不是先清小僵尸。
+     *
+     * <p>增益只给僵尸，不给她自己（{@code FxEliteZombie.auraPulse} 已经把本人和新娘的转化
+     * 仆从剔掉），所以两只精英互相加成、但不会自己给自己套娃。</p>
+     */
+    @Override
+    protected void aura(ServerLevel level, List<Zombie> allies, List<Player> victims) {
+        for (Zombie member : allies) {
+            member.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, AURA_ALLY_DURATION, 0, true, false));
+            member.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, AURA_ALLY_DURATION, 0, true, false));
+            level.sendParticles(ParticleTypes.CHERRY_LEAVES,
+                    member.getX(), member.getEyeY() + 0.35D, member.getZ(),
+                    2, 0.28D, 0.2D, 0.28D, 0.004D);
+        }
+        for (Player player : victims) {
+            player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, AURA_FOE_DURATION, 0, true, true));
+            player.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN, AURA_FOE_DURATION, 0, true, true));
+            level.sendParticles(ParticleTypes.ANGRY_VILLAGER,
+                    player.getX(), player.getEyeY() + 0.2D, player.getZ(),
+                    2, 0.24D, 0.16D, 0.24D, 0.0D);
+        }
+        // 她自己这一圈是给玩家的「谁在施法」提示，也是给队友的锚点
+        level.sendParticles(ParticleTypes.CHERRY_LEAVES,
+                this.getX(), this.getY() + 1.1D, this.getZ(),
+                6, 0.55D, 0.35D, 0.55D, 0.006D);
     }
 
     // ------------------------------------------------------------------ 技能

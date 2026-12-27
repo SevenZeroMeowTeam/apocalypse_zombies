@@ -65,7 +65,6 @@ public class SkillFxLayer extends GeoRenderLayer<FxEliteZombie> {
         Matrix4f pose = poseStack.last().pose();
         FxShapes.Canvas canvas = new FxShapes.Canvas(pose,
                 bufferSource.getBuffer(RenderType.debugQuads()),
-                bufferSource.getBuffer(RenderType.lines()),
                 1.0F, 0.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 0.0F, -1.0F, false, time);
         for (SkillFxSpec.Layer layer : layers) {
             if (layer.anchor() != anchor) {

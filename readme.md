@@ -5,7 +5,7 @@ Forge 1.20.1 的末日僵尸模组。僵尸按全局等级与尸潮波次逐阶�
 
 | | |
 |---|---|
-| **当前版本** | `6.16.0` |
+| **当前版本** | `6.17.0` |
 | **Minecraft** | 1.20.1 |
 | **Forge** | 47.4.0+（开发机运行实例 47.4.27） |
 | **GeckoLib** | 4.8.4 —— **硬依赖**（`mandatory=true`），由玩家自行安装，本模组不捆绑 |
@@ -292,7 +292,7 @@ cp build/libs/apocalypse_zombies-<ver>.jar \
 | `lunar_events` | 各月相开关与效果强度（如血月是否锁床） |
 | `evolution` | 进化速度、生成带阶概率、各阶数值 |
 | `hordes` | 尸潮波次规模、触发条件 |
-| `specials` | 特殊敌对生物：`elite_natural_spawn` / `elite_spawn_weight` / `elite_horde_from_wave` / `elite_horde_max_per_wave` |
+| `specials` | 特殊敌对生物：`elite_natural_spawn` / `elite_spawn_weight` / `elite_horde_from_wave` / `elite_horde_max_per_wave` / `elite_aura_enabled` + `elite_aura_radius`（6.17.0 起：苍白百合与午夜辫的持续光环——圈内僵尸吃增益、玩家吃减益） |
 | `cat_girl` | 猫耳娘：`auto`（自主模式）、`mine_radius` / `mine_max_blocks`（一键挖掘的范围 / 上限）、`universal_tool`（全功能工具）、`mine_all` / `mine_protected`（挖什么 / 绝不挖什么）、`station_use` / `station_radius` / `station_self_craft`（工作方块） |
 | `ai` | 本机 **LM Studio** 助理（1.1.84 起）：`enabled` / `model` / `endpoint`（默认 `http://127.0.0.1:1234/v1`）/ `timeout_ms` / `num_ctx` / `json_schema` |
 | `player_mine` | **玩家一键挖掘**（1.1.81 起）：`enabled`（默认开）、`targets`（连带哪些方块：0 只矿石 / 1 矿石+自然方块 / 2 任何可挖方块）、`radius` / `max_blocks`（范围 / 上限 64）、`vein_only`（只连带连通矿脉）、`require_correct_tool`（工具不对口不连带）、`consume_durability`（扣耐久）、`sneak_disables`（潜行只挖一格）、`to_inventory`（产物进背包 —— 连带砸下来的那几格**和你亲手砸的那一格**都算，1.2.4 起）、`protected`（追加保护名单）、`highlight`（瞄准时把会连带的方块描边画出来，默认开）、`count`（瞄准时在准星下方显示「会连挖几格」，默认开） |
@@ -310,6 +310,60 @@ cp build/libs/apocalypse_zombies-<ver>.jar \
 ---
 
 ## 更新日志
+
+### 6.17.0 — 2026-12-27
+
+**修 6.16.0 两只的观感：特效不再糊成一团线、施法动作对上命中点；另外一人一圈持续光环。**
+
+问题分成三块，都是实机看出来的：特效「显示成线性」、施法时动作不对、以及两人只有三招爆发、
+站着的时候对尸潮没有任何被动价值。
+
+- **`FxShapes` 不再用 `RenderType.lines()`**：那条管线固定 1 像素宽，近看像头发丝、稍微侧一点就
+  退化成一根线，这正是「特效线条化」的主因。`line()` 与 `Canvas` 的 lines 缓冲一并删掉，
+  `MobSkillFx` / `SkillFxLayer` 也不再 `getBuffer(RenderType.lines())`，只剩 `debugQuads()` 一种。
+- **宽度方向不再用 `seg × cameraUp` 叉积**：竖直的那几段（蛛网辐条、雷弧、花瓣边、花蕊）和
+  `cameraUp` 平行时叉积为 0，宽度直接算成 0，画出来就是细线。改成 `widthDir()`，叉积退化时退回
+  画布自己的 up；`blade` 换成收口飘带、新增 `band()`（平行边）、`spike`/`spike2` 合并成 `needle()`、
+  `diamond` 改用画布基、`bolt`/`petal`/`stalk`/`web` 全部重画成面片带。
+- **取向问题**：原来若干图元写死在常量 z 平面或世界 XZ 平面，视线与地面齐平时正好侧对镜头。
+  现在统一在画布 `(r, u)` 张成的平面里画（`planeVec`），只有标了 `GROUND` 的地面图层贴地
+  （`ringAt` / `ticks` / `hex` 给了贴地的扁条 `floorBar`，刻度与六芒星描边不再是细线）。
+- **施法时 `movement` 不再 STOP**：两人的技能剪辑压根没有腿的关键帧（`double_rake` 13 根骨头、
+  `swing_hand` 7 根，缺的正是 `LeftLeg` / `RightLeg` / 裙摆），一 STOP 这些骨头就退回绑定姿势——
+  走着走着起手，腿会「啪」地站直。GeckoLib 是按骨头合并各控制器结果、注册在后的赢，所以让
+  步态控制器继续播：剪辑碰到的骨头归 `cast`，没碰的接着呼吸。
+- **控制器过渡加宽**：`movement` 3→4、`cast` 1→3、`melee` 2→3 tick（第三个参数就是
+  `transitionLength`，1 等于硬切）；技能剪辑的首帧并不等于站姿（量过差 13~78°），1 tick 抹不平。
+  步频改成按 `getLimbSwingAmount()` 缩放（同 `BrideZombie` 口径），慢速蹭步不再原地划步。
+- **剪辑播完接 `idle`**：百花阵 66 tick 而 `overhead_slam` 只有 57 tick，原来最后 9 tick 冻在收尾帧上。
+- **每招的速度按关键帧插值重新量过**（累计「旋转 + 位移×8」偏差最大的那帧当峰值），目标是把峰值
+  压在 `EliteAbility` 的命中 tick 上：
+
+  | 技能 | 时长/命中 | 剪辑 | 原长 | 峰值 | 倍速 | 峰值落点 |
+  |---|---|---|---|---|---|---|
+  | 苍白百合 · 交叉爪击 | 20 / 9 | `double_rake` | 19.2t | 39% | 0.85 | 8.8t |
+  | 苍白百合 · 飞刃齐射 | 26 / 11 | `lunging_bite`（原 `swing_hand`） | 20t | 54% | 1.0 | 10.8t |
+  | 苍白百合 · 百花绽爆 | 66 / 30 | `overhead_slam` | 24t | 52% | 0.42 | 29.8t |
+  | 午夜辫 · 苍蓝贯拳 | 22 / 10 | `JabCross` | 22t | 64% | 1.4 | 10.1t |
+  | 午夜辫 · 绯丝结网 | 34 / 15 | `FrontKick`（原 `Portrait`） | 20t | 33% | 0.6 | 11.2t |
+  | 午夜辫 · 星陨裁枪 | 58 / 30 | `JabCross` 慢放 | 22t | 64% | 0.47 | 30.2t |
+
+  上一版给 `swing_hand` 的 0.35 倍速其实把峰值推到了第 5 tick（差命中点 6 tick），要真对上得 0.15 倍、
+  整段拖到 50 tick，成了慢动作——所以飞刃改用全身前扑的 `lunging_bite`。结网原来的 `Portrait`
+  是段立绘：全片累计动作量只有 18（`JabCross` 是 514），播起来等于站着不动，换 `FrontKick`；
+  快放的直拳和慢放的双手横扫隔着一招，不会读成同一个技能。两人的普攻统一用 `swing_hand`（峰值 2t，
+  正好是命中那一 tick 手上正有动作），苍白百合原来的 `lunging_bite` @1.4 峰值落在第 7.7 tick，
+  比伤害晚了一截。
+- **持续光环**（`FxEliteZombie.auraPulse()`，每 40 tick 铺一次，只在服务端跑）：
+  苍白百合给圈内僵尸速度 I + 抗性 I、给玩家缓慢 I + 挖掘疲劳 I（花粉拖慢手也拖慢腿）；
+  午夜辫给圈内僵尸力量 I + 吸收 I、给玩家虚弱 I + 饥饿 I（近战被砍一半）。增益 70 tick、减益
+  60 tick，都比周期长，圈内不断档、出圈 1~1.5 秒自然掉。半径内没有活着的生存模式玩家就整段跳过
+  （不发粒子、不给一窝僵尸空刷 buff）；`CharmedZombie` 不算盟友——那是替玩家打的。
+  施法中也照铺，两人同屏会互相加成。
+- **配置**：`specials` 段新增 `elite_aura_enabled`（默认开）与 `elite_aura_radius`（默认 12，2~32 格）。
+  压到 2 格基本等于只有关闭效果，拉到 32 格就是「她站场中央、整波僵尸都是硬的」。
+- **门禁**：`tools/check_skyfall.py` 的 `EXPECTED_CONFIGS` 293→295。特效/动画的改动都在 Java 侧，
+  `art/autopacks/<mob>/fx.json` 台账未动，`autopack_import.py --check` 仍逐条对得上。
 
 ### 6.16.0 — 2026-12-27
 

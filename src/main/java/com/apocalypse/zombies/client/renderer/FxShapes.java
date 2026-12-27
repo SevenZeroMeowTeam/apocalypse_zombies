@@ -28,7 +28,6 @@ import static com.apocalypse.zombies.client.renderer.SkillFxSpec.SEAL;
 import static com.apocalypse.zombies.client.renderer.SkillFxSpec.SHARDS;
 import static com.apocalypse.zombies.client.renderer.SkillFxSpec.SPIRAL;
 import static com.apocalypse.zombies.client.renderer.SkillFxSpec.SPOKE;
-import static com.apocalypse.zombies.client.renderer.SkillFxSpec.SPOKE;
 import static com.apocalypse.zombies.client.renderer.SkillFxSpec.SPIN;
 import static com.apocalypse.zombies.client.renderer.SkillFxSpec.STALK;
 import static com.apocalypse.zombies.client.renderer.SkillFxSpec.STAR;
@@ -49,11 +48,12 @@ import com.apocalypse.zombies.client.renderer.SkillFxSpec.Layer;
 /**
  * 技能特效的图元库：{@link SkillFxSpec} 表里每一枚 {@code shape} 对应这里的一次绘制。
  *
- * <p>全部走 {@code RenderType.debugQuads()}（POSITION_COLOR，不剔面、半透明、写主帧缓冲）
- * 与 {@code RenderType.lines()}，不用自定义 shader、也不用贴图 —— 和
- * {@link OrbitalStrikeHighlighter} 同一套已经在这台摩尔线程 MTT S70 + Embeddium 上验证过的
- * 路径。仓库里另外两套现成做法在这里刻意没采用：{@code RenderType.lightning()} 画到天气
- * FBO 上，晴天看不见；{@code post_cinema} 那条 FBO 后期链只对轨道炮开放。</p>
+ * <p>全部走 {@code RenderType.debugQuads()}（POSITION_COLOR，不剔面、半透明、写主帧缓冲），
+ * 不用自定义 shader、也不用贴图 —— 和 {@link OrbitalStrikeHighlighter} 同一套已经在这台摩尔线程
+ * MTT S70 + Embeddium 上验证过的路径。仓库里另外两套现成做法在这里刻意没采用：
+ * {@code RenderType.lightning()} 画到天气 FBO 上，晴天看不见；{@code post_cinema} 那条 FBO
+ * 后期链只对轨道炮开放。{@code RenderType.lines()} 也不用了：它固定 1 像素宽，远看或对着镜头
+ * 的边就退化成一根头发丝（这正是「特效显示成线性」的由来），所以每一笔都画成有实际宽度的面片带。</p>
  *
  * <p><b>count 的换算</b>：源特效包一层给到两三百个面片，逐帧画满不值钱的是显卡、值钱的是帧率。
  * 所以每枚图元自己把台账里的 {@code count} 折算成实例数/段数，量级保持源包的相对关系
@@ -79,7 +79,7 @@ public final class FxShapes {
      *                  相机基（要逆骨骼旋转矩阵，还夹着缩放），所以那里的辉光改用三张互相垂直的
      *                  面片叠出「各方向都一样厚」的感觉，`rx/ry/rz` 等就填骨骼自己的轴。
      */
-    public record Canvas(Matrix4f pose, VertexConsumer quads, VertexConsumer lines,
+    public record Canvas(Matrix4f pose, VertexConsumer quads,
                          float rx, float ry, float rz, float ux, float uy, float uz,
                          float fx, float fy, float fz, boolean billboard, double time) {
     }
@@ -161,7 +161,7 @@ public final class FxShapes {
             float ca = (float) Math.cos(angle);
             float sa = (float) Math.sin(angle);
             float len = l.size() * (0.8F + 2.2F * ease(t)) * (i % 2 == 0 ? 1.0F : 0.62F);
-            spike(c, x, y, z, ca, sa, len, l.size() * 0.16F * kick, color, a * 0.85F * kick);
+            needle(c, x, y, z, ca, sa, len, l.size() * 0.16F * kick, color, a * 0.85F * kick);
         }
     }
 
@@ -293,7 +293,7 @@ public final class FxShapes {
                 float ox1 = x + c.ux() * px1 + c.rx() * py1 * cy - dx * travel;
                 float oy1 = y + c.uy() * px1 + c.ry() * py1 * cy - dz * travel;
                 float oz1 = z + c.uz() * px1 + c.rz() * py1 * cy - dz * travel;
-                quad2(c, ox0, oy0, oz0, ox1, oy1, oz1, w, color, fade);
+                band(c, ox0, oy0, oz0, ox1, oy1, oz1, w, color, fade);
             }
         }
     }
@@ -419,7 +419,7 @@ public final class FxShapes {
             float sa = (float) Math.sin(ang);
             float len = l.size() * (i % 2 == 0 ? 1.0F : 0.66F) * (0.35F + 1.0F * ease(t));
             int color = mix(l.color0(), l.color1(), (float) i / n);
-            spike2(c, x, y, z, ca, sa, len, l.size() * 0.11F * (1.0F - t * 0.6F), color, a * 0.7F * (1.0F - t));
+            needle(c, x, y, z, ca, sa, len, l.size() * 0.11F * (1.0F - t * 0.6F), color, a * 0.7F * (1.0F - t));
         }
         puff(c, x, y, z, l.size() * 0.5F * (1.0F - t * 0.5F), l.color0(), a * 0.5F * (1.0F - t));
     }
@@ -511,6 +511,7 @@ public final class FxShapes {
         int n = clampDiv(l.count(), 6, 10, 36);
         double spin = spinAngle(l, c, x, y, z);
         float radius = l.size() * (0.5F + 0.5F * Math.min(1.0F, t * 2.5F));
+        float bar = Math.max(0.025F, radius * 0.018F);
         for (int i = 0; i < n; i++) {
             double ang = spin + i * Math.PI * 2.0D / n;
             float ca = (float) Math.cos(ang);
@@ -518,24 +519,25 @@ public final class FxShapes {
             float long1 = (i % 3 == 0) ? radius * 0.18F : radius * 0.09F;
             int color = mix(l.color0(), l.color1(), (float) (i % 3) / 2.0F);
             float alpha = a * (0.6F - 0.25F * t) * (0.6F + 0.4F * flick(c.time(), 1.0F + i * 0.19F));
-            line(c, x + ca * radius, y + 0.05F, z + sa * radius,
-                    x + ca * (radius - long1), y + 0.05F, z + sa * (radius - long1), color, alpha);
+            floorBar(c, x + ca * radius, z + sa * radius, x + ca * (radius - long1),
+                    z + sa * (radius - long1), y + 0.05F, bar, color, alpha);
         }
         ringAt(c, x, y + 0.05F, z, radius, l.size() * 0.03F, l.color1(), a * 0.35F, 40, true);
     }
 
-    /** 六芒星封锁阵：两个反向三角形的轮廓 + 淡淡的填充。 */
+    /** 六芒星封锁阵：两个反向三角形的描边 + 淡淡的填充。 */
     public static void hex(Canvas c, Layer l, float t, float a, float x, float y, float z) {
         float radius = l.size() * (0.45F + 0.6F * Math.min(1.0F, t * 2.0F));
         double spin = spinAngle(l, c, x, y, z);
+        float bar = Math.max(0.03F, radius * 0.022F);
         for (int tri = 0; tri < 2; tri++) {
             int color = mix(l.color0(), l.color1(), tri);
             for (int i = 0; i < 3; i++) {
                 double ang0 = spin + tri * Math.PI / 3.0D + i * Math.PI * 2.0D / 3.0D;
                 double ang1 = spin + tri * Math.PI / 3.0D + (i + 1) * Math.PI * 2.0D / 3.0D;
-                line(c, x + (float) Math.cos(ang0) * radius, y + 0.05F, z + (float) Math.sin(ang0) * radius,
-                        x + (float) Math.cos(ang1) * radius, y + 0.05F, z + (float) Math.sin(ang1) * radius,
-                        color, a * 0.85F);
+                floorBar(c, x + (float) Math.cos(ang0) * radius, z + (float) Math.sin(ang0) * radius,
+                        x + (float) Math.cos(ang1) * radius, z + (float) Math.sin(ang1) * radius,
+                        y + 0.05F, bar, color, a * 0.85F);
             }
         }
         disc(c, x, y + 0.04F, z, radius * 0.9F, radius * 0.9F, l.color1(), a * 0.10F, 30);
@@ -558,36 +560,57 @@ public final class FxShapes {
         }
     }
 
-    /** 蛛网：{@code SPOKE} 画辐射丝，否则画同心弧；两者叠起来就是源包的「四层弧形蛛网」。 */
+    /**
+     * 蛛网：{@code SPOKE} 画辐射丝，否则画同心弧；两者叠起来就是源包的「四层弧形蛛网」。
+     *
+     * <p>网面铺在画布平面里（世界层＝正对相机），坠度沿 up 轴反向；丝本身是等宽带而不是
+     * 1 像素线 —— 之前整张网由 {@code RenderType.lines()} 的细线拼成，远看就是一团乱线。</p>
+     */
     public static void web(Canvas c, Layer l, float t, float a, float x, float y, float z) {
         boolean spoke = (l.flags() & SPOKE) != 0;
         double spin = spinAngle(l, c, x, y, z);
         float radius = l.size() * (0.3F + 0.85F * Math.min(1.0F, t * 1.6F));
         int color = mix(l.color0(), l.color1(), 0.5F);
+        float strand = Math.max(0.012F, l.size() * 0.035F);
+        float cy = y + 0.5F;
         if (spoke) {
             int n = Math.max(6, Math.min(16, l.count()));
             for (int i = 0; i < n; i++) {
                 double ang = spin + i * Math.PI * 2.0D / n;
-                line(c, x + (float) Math.cos(ang) * radius * 0.1F, y + 0.5F, z + (float) Math.sin(ang) * radius * 0.1F,
-                        x + (float) Math.cos(ang) * radius, y + 0.5F - radius * 0.35F,
-                        z + (float) Math.sin(ang) * radius, color, a * 0.7F);
+                Vec dir = planeVec(c, (float) Math.cos(ang), (float) Math.sin(ang));
+                float drop = radius * 0.35F;
+                band(c, x + dir.x() * radius * 0.1F, cy + dir.y() * radius * 0.1F, z + dir.z() * radius * 0.1F,
+                        x + dir.x() * radius, cy + dir.y() * radius - drop, z + dir.z() * radius,
+                        strand, color, a * 0.7F);
             }
         } else {
             int rings = 4;
             int segments = clampDiv(l.count(), 8, 14, 40);
             for (int i = 0; i < rings; i++) {
-                float k = (float) (i + 1) / rings;
-                // 每圈都往下坠一点，看起来才像挂空的网而不是贴地的圈
-                float sag = radius * 0.30F * k;
-                ringPoints(c, x, y + 0.5F - sag, z, radius * k, radius * k * 0.35F, color,
-                        a * (0.62F - 0.1F * i), segments, spin);
+                float rr = radius * (float) (i + 1) / rings;
+                float sag = rr * 0.30F;
+                float alpha = a * (0.62F - 0.1F * i);
+                for (int s = 0; s < segments; s++) {
+                    double a0 = spin + s * Math.PI * 2.0D / segments;
+                    double a1 = spin + (s + 1) * Math.PI * 2.0D / segments;
+                    Vec v0 = planeVec(c, (float) Math.cos(a0), (float) Math.sin(a0));
+                    Vec v1 = planeVec(c, (float) Math.cos(a1), (float) Math.sin(a1));
+                    // 坠度按 |sin(2a)| 分布：网心垂、挂点紧
+                    float d0 = sag * (1.0F - (float) Math.abs(Math.sin(a0 * 2.0D)));
+                    float d1 = sag * (1.0F - (float) Math.abs(Math.sin(a1 * 2.0D)));
+                    band(c, x + v0.x() * rr, cy + v0.y() * rr - d0, z + v0.z() * rr,
+                            x + v1.x() * rr, cy + v1.y() * rr - d1, z + v1.z() * rr, strand, color, alpha);
+                }
             }
         }
     }
 
     // ------------------------------------------------------------------ 立体花 / 蕊
 
-    /** 晶花瓣：绕中心一圈花瓣，{@code THIN} 只画锋线，{@code DRIFT} 让它飘散落下。 */
+    /**
+     * 晶花瓣：绕中心一圈花瓣，铺在画布平面里（花面正对看的人），{@code THIN} 只画锋脊带，
+     * {@code DRIFT} 让它飘散落下。原来花瓣落在世界 XZ 平面上，指向镜头前后的那几瓣被侧成细线。
+     */
     public static void petal(Canvas c, Layer l, float t, float a, float x, float y, float z) {
         boolean thin = (l.flags() & THIN) != 0;
         boolean drift = (l.flags() & DRIFT) != 0;
@@ -598,25 +621,29 @@ public final class FxShapes {
             double ang = spin + i * Math.PI * 2.0D / petals;
             float ca = (float) Math.cos(ang);
             float sa = (float) Math.sin(ang);
+            Vec dir = planeVec(c, ca, sa);
+            Vec side = planeVec(c, -sa, ca);
             float len = l.size() * (thin ? 0.95F : 0.8F) * open;
-            float wide = l.size() * (thin ? 0.04F : 0.22F) * open;
+            float wide = l.size() * (thin ? 0.075F : 0.22F) * open;
             float lift = l.size() * (drift ? -0.25F - t * 0.9F : 0.30F * open);
-            float px = x + ca * len * 0.35F;
-            float pz = z + sa * len * 0.35F;
-            float tipX = x + ca * len;
-            float tipZ = z + sa * len;
+            float bx = x + dir.x() * len * 0.35F, by = y + dir.y() * len * 0.35F + lift,
+                    bz = z + dir.z() * len * 0.35F;
+            float tx = x + dir.x() * len, ty = y + dir.y() * len + lift + len * 0.35F,
+                    tz = z + dir.z() * len;
             int color = mix(l.color0(), l.color1(), (float) i / petals);
             float alpha = a * (thin ? 0.8F : 0.42F) * (1.0F - t * (drift ? 0.7F : 0.25F));
-            quad4(c,
-                    px - sa * wide, y + lift + len * 0.25F, pz + ca * wide,
-                    tipX - sa * wide * 0.4F, y + lift + len * 0.55F, tipZ + ca * wide * 0.4F,
-                    tipX, y + lift + len * 0.35F, tipZ,
-                    px, y + lift + len * 0.1F, pz,
-                    color, alpha);
-            if (!thin) {
-                line(c, px, y + lift + len * 0.12F, pz, tipX, y + lift + len * 0.4F, tipZ,
-                        l.color1(), alpha * 0.8F);
+            if (thin) {
+                band(c, bx, by, bz, tx, ty, tz, wide, color, alpha);
+                continue;
             }
+            quad4(c,
+                    bx - side.x() * wide, by - side.y() * wide, bz - side.z() * wide,
+                    tx - side.x() * wide * 0.3F, ty - side.y() * wide * 0.3F, tz - side.z() * wide * 0.3F,
+                    tx + side.x() * wide * 0.3F, ty + side.y() * wide * 0.3F, tz + side.z() * wide * 0.3F,
+                    bx + side.x() * wide, by + side.y() * wide, bz + side.z() * wide,
+                    color, alpha);
+            // 瓣心一道亮脉，才看得出花瓣是鼓起来的
+            band(c, bx, by, bz, tx, ty, tz, wide * 0.16F, l.color1(), alpha * 0.8F);
         }
     }
 
@@ -626,14 +653,21 @@ public final class FxShapes {
         double spin = spinAngle(l, c, x, y, z);
         for (int i = 0; i < n; i++) {
             double ang = spin + i * Math.PI * 2.0D / n;
+            Vec dir = planeVec(c, (float) Math.cos(ang), (float) Math.sin(ang));
+            Vec side = planeVec(c, -(float) Math.sin(ang), (float) Math.cos(ang));
             float lean = 0.32F + 0.2F * (i % 2);
-            float topX = x + (float) Math.cos(ang) * l.size() * lean;
-            float topZ = z + (float) Math.sin(ang) * l.size() * lean;
-            float topY = y + l.size() * (0.9F + 0.25F * (i % 3)) * Math.min(1.0F, t * 2.4F);
+            float topX = x + dir.x() * l.size() * lean;
+            float topY = y + dir.y() * l.size() * lean;
+            float topZ = z + dir.z() * l.size() * lean;
+            float rise = l.size() * (0.9F + 0.25F * (i % 3)) * Math.min(1.0F, t * 2.4F);
             int color = mix(l.color0(), l.color1(), (float) i / n);
-            line(c, x, y + 0.1F, z, topX, topY, topZ, color, a * 0.75F);
-            line(c, topX, topY, topZ, topX + 0.08F, topY + 0.14F, topZ - 0.06F, l.color1(), a * 0.6F);
-            dot(c, topX, topY + 0.06F, topZ, l.size() * 0.10F, l.color1(), a * 0.9F * flick(c.time(), 1.0F + i));
+            // 花蕊本体是一条窄带：1 像素线在远处直接消失，整层就看不见了
+            band(c, x, y + 0.1F, z, topX, topY + rise, topZ, Math.max(0.02F, l.size() * 0.045F),
+                    color, a * 0.75F);
+            band(c, topX, topY + rise, topZ, topX + side.x() * 0.08F, topY + rise + 0.14F,
+                    topZ + side.z() * 0.08F, Math.max(0.015F, l.size() * 0.03F), l.color1(), a * 0.6F);
+            dot(c, topX, topY + rise + 0.06F, topZ, l.size() * 0.10F, l.color1(),
+                    a * 0.9F * flick(c.time(), 1.0F + i));
         }
     }
 
@@ -663,13 +697,18 @@ public final class FxShapes {
         }
     }
 
-    /** 折线雷：几条从挂点劈向目的地的锯齿链（贯穿雷电折线）。 */
+    /**
+     * 折线雷：几条从挂点劈向目的地的锯齿链（贯穿雷电折线）。
+     * 雷体是面片带、抖动方向落在画布平面内 —— 用 {@code RenderType.lines()} 画的话，
+     * 一道 1 像素的线在屏幕上一闪就像根头发，完全撑不起「贯穿雷电」。
+     */
     public static void bolt(Canvas c, Layer l, float t, float a, float x, float y, float z,
                             float dx, float dy, float dz) {
         int bolts = clampDiv(l.count(), 16, 2, 6);
         int steps = 9;
         int salt = Math.abs(l.id().hashCode());
         float len = l.reach() * Math.min(1.0F, t * 2.2F);
+        Vec zig = widthDir(c, dx, dy, dz);
         for (int i = 0; i < bolts; i++) {
             float u = rnd(salt, i) * 2.0F - 1.0F;
             float v = rnd(salt, i + 211) * 2.0F - 1.0F;
@@ -685,15 +724,16 @@ public final class FxShapes {
             for (int s = 1; s <= steps; s++) {
                 float k = (float) s / steps;
                 float jitter = (s == steps) ? 0.0F : (rnd(salt + s, i) * 2.0F - 1.0F) * l.size() * 0.5F;
-                float nx = sx + (ex - sx) * k + c.rx() * jitter;
-                float ny = sy + (ey - sy) * k + c.uy() * jitter;
-                float nz = sz + (ez - sz) * k + c.rz() * jitter;
-                line(c, px, py, pz, nx, ny, nz, color, alpha);
+                float nx = sx + (ex - sx) * k + zig.x() * jitter;
+                float ny = sy + (ey - sy) * k + zig.y() * jitter;
+                float nz = sz + (ez - sz) * k + zig.z() * jitter;
+                float w = Math.max(0.02F, l.size() * 0.16F) * (1.0F - 0.55F * k);
+                band(c, px, py, pz, nx, ny, nz, w, color, alpha);
                 // 每隔几段岔一支短叉，折线才像电而不是像棍子
                 if (s % 3 == 0) {
                     float fork = (rnd(salt + 40 + s, i) * 2.0F - 1.0F) * l.size() * 0.8F;
-                    line(c, nx, ny, nz, nx + c.rx() * fork, ny - l.size() * 0.4F, nz + c.rz() * fork,
-                            color, alpha * 0.6F);
+                    band(c, nx, ny, nz, nx + zig.x() * fork, ny + zig.y() * fork - l.size() * 0.3F,
+                            nz + zig.z() * fork, w * 0.55F, color, alpha * 0.6F);
                 }
                 px = nx;
                 py = ny;
@@ -779,13 +819,19 @@ public final class FxShapes {
         }
     }
 
-    /** 贴地环：半径 radius、带宽 width 的一圈扁带。 */
+    /**
+     * 一圈扁带：{@code ground} 铺在地板上（法阵、刻度环），否则立在画布平面里正对相机
+     * （破空环、竖直透镜）。非贴地的环以前也按世界 XZ 画，玩家眼平看过去整圈侧成一条线。
+     */
     private static void ringAt(Canvas c, float x, float y, float z, float radius, float width,
                                int color, float alpha, int segments, boolean ground) {
         if (alpha <= 0.003F || radius <= 0.0F) {
             return;
         }
         float inner = Math.max(0.02F, radius - width);
+        // 环所在平面的两根轴：贴地 = 世界 X/Z，否则 = 画布的 right/up
+        float ax = ground ? 1.0F : c.rx(), ay = ground ? 0.0F : c.ry(), az = ground ? 0.0F : c.rz();
+        float bx = ground ? 0.0F : c.ux(), by = ground ? 0.0F : c.uy(), bz = ground ? 1.0F : c.uz();
         for (int i = 0; i < segments; i++) {
             double a0 = i * Math.PI * 2.0D / segments;
             double a1 = (i + 1) * Math.PI * 2.0D / segments;
@@ -793,26 +839,15 @@ public final class FxShapes {
             float s0 = (float) Math.sin(a0);
             float c1 = (float) Math.cos(a1);
             float s1 = (float) Math.sin(a1);
+            float o0 = c0 * radius, p0 = s0 * radius;
+            float o1 = c1 * radius, p1 = s1 * radius;
+            float i0 = c0 * inner, q0 = s0 * inner;
+            float i1 = c1 * inner, q1 = s1 * inner;
             quad4(c,
-                    x + c0 * radius, y, z + s0 * radius,
-                    x + c1 * radius, y, z + s1 * radius,
-                    x + c1 * inner, y, z + s1 * inner,
-                    x + c0 * inner, y, z + s0 * inner, color, alpha);
-        }
-    }
-
-    /** 一圈悬垂的弧（蛛网的同心弧）：沿半径分层，每层往下坠。 */
-    private static void ringPoints(Canvas c, float cx, float cy, float cz, float radius, float sag,
-                                   int color, float alpha, int segments, double spin) {
-        for (int i = 0; i < segments; i++) {
-            double a0 = spin + i * Math.PI * 2.0D / segments;
-            double a1 = spin + (i + 1) * Math.PI * 2.0D / segments;
-            float k0 = (float) Math.abs(Math.sin(a0 * 2.0D));
-            float k1 = (float) Math.abs(Math.sin(a1 * 2.0D));
-            line(c,
-                    cx + (float) Math.cos(a0) * radius, cy - sag * (1.0F - k0), cz + (float) Math.sin(a0) * radius,
-                    cx + (float) Math.cos(a1) * radius, cy - sag * (1.0F - k1), cz + (float) Math.sin(a1) * radius,
-                    color, alpha);
+                    x + o0 * ax + p0 * bx, y + o0 * ay + p0 * by, z + o0 * az + p0 * bz,
+                    x + o1 * ax + p1 * bx, y + o1 * ay + p1 * by, z + o1 * az + p1 * bz,
+                    x + i1 * ax + q1 * bx, y + i1 * ay + q1 * by, z + i1 * az + q1 * bz,
+                    x + i0 * ax + q0 * bx, y + i0 * ay + q0 * by, z + i0 * az + q0 * bz, color, alpha);
         }
     }
 
@@ -834,37 +869,65 @@ public final class FxShapes {
         }
     }
 
-    /** 两点之间的一片带（刃/茎/拖尾都是它）。 */
+    /** 两点之间的一片带（刃/茎/拖尾都是它），末端收成尖。 */
     private static void blade(Canvas c, float x0, float y0, float z0, float x1, float y1, float z1,
                               float width, int color, float alpha) {
         float dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
-        float len = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (len < 1.0E-4F || alpha <= 0.003F) {
+        if (alpha <= 0.003F || isZero(dx, dy, dz)) {
             return;
         }
-        // 取一个与刃不平行的方向做宽度方向：优先用相机的 up，退化时用 right
-        float px, py, pz;
-        float ux = c.ux(), uy = c.uy(), uz = c.uz();
-        float cxv = dy * uz - dz * uy;
-        float cyv = dz * ux - dx * uz;
-        float czv = dx * uy - dy * ux;
-        float cn = (float) Math.sqrt(cxv * cxv + cyv * cyv + czv * czv);
-        if (cn < 1.0E-4F) {
-            px = c.rx();
-            py = c.ry();
-            pz = c.rz();
-        } else {
-            px = cxv / cn;
-            py = cyv / cn;
-            pz = czv / cn;
-        }
+        Vec p = widthDir(c, dx, dy, dz);
         float hw = width * 0.5F;
         // 末端收窄成尖，看着才是「刃」而不是一条布
-        quad4(c,
-                x0 - px * hw, y0 - py * hw, z0 - pz * hw,
+        quad4(c, x0 - p.x() * hw, y0 - p.y() * hw, z0 - p.z() * hw,
                 x1, y1, z1,
                 x1, y1, z1,
-                x0 + px * hw, y0 + py * hw, z0 + pz * hw, color, alpha);
+                x0 + p.x() * hw, y0 + p.y() * hw, z0 + p.z() * hw, color, alpha);
+    }
+
+    /** 等宽带：弧刃的一段、蛛丝、折线雷的本体都用它。 */
+    private static void band(Canvas c, float x0, float y0, float z0, float x1, float y1, float z1,
+                             float w, int color, float alpha) {
+        float dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
+        if (alpha <= 0.003F || isZero(dx, dy, dz)) {
+            return;
+        }
+        Vec p = widthDir(c, dx, dy, dz);
+        float px = p.x() * w, py = p.y() * w, pz = p.z() * w;
+        quad4(c, x0 - px, y0 - py, z0 - pz, x1 - px, y1 - py, z1 - pz,
+                x1 + px, y1 + py, z1 + pz, x0 + px, y0 + py, z0 + pz, color, alpha);
+    }
+
+    /**
+     * 一截线段该往哪个方向摊开宽度。
+     *
+     * <p>取 {@code seg × 画布法向}：结果同时垂直于线段和画布法向，所以一定躺在画布平面里，
+     * 这片带从哪个角度看都是「正对」的。原来取的是 {@code seg × 相机 up}，于是竖直向上的刃
+     * （爪刃上挥、光柱、裁枪）叉积退化，整片带子侧过去 —— 眼平视角看就压成一条线。</p>
+     */
+    private static Vec widthDir(Canvas c, float dx, float dy, float dz) {
+        float cx = dy * c.fz() - dz * c.fy();
+        float cy = dz * c.fx() - dx * c.fz();
+        float cz = dx * c.fy() - dy * c.fx();
+        float cn = (float) Math.sqrt(cx * cx + cy * cy + cz * cz);
+        // 线段正对/背对镜头时叉积为 0，此时任何方向都一样，取画布的 up
+        return cn < 1.0E-4F ? new Vec(c.ux(), c.uy(), c.uz())
+                : new Vec(cx / cn, cy / cn, cz / cn);
+    }
+
+    /** 画布平面上「沿 right 走 cos、沿 up 走 sin」的单位方向，用来铺环、星芒、菱形。 */
+    private static Vec planeVec(Canvas c, float cos, float sin) {
+        return new Vec(c.rx() * cos + c.ux() * sin,
+                c.ry() * cos + c.uy() * sin,
+                c.rz() * cos + c.uz() * sin);
+    }
+
+    private static boolean isZero(float x, float y, float z) {
+        return x * x + y * y + z * z < 1.0E-8F;
+    }
+
+    /** 一个方向向量（只在图元内部活几行，不值得引 joml）。 */
+    private record Vec(float x, float y, float z) {
     }
 
     /** 一段「沿方向推进的刃」：起点在挂点，朝 (dx,dy,dz) 飞出 len，头在 head 处。 */
@@ -875,47 +938,28 @@ public final class FxShapes {
                 x + dx * head, y + dy * head, z + dz * head, width, color, alpha);
     }
 
-    /** 沿弧推进的带（弧刃的一段）：从 p0 到 p1，宽 w。 */
-    private static void quad2(Canvas c, float x0, float y0, float z0, float x1, float y1, float z1,
-                              float w, int color, float alpha) {
-        float dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
-        float len = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (len < 1.0E-4F) {
-            return;
-        }
-        float px = -dz / len, pz = dx / len;
-        quad4(c, x0 - px * w, y0, z0 - pz * w, x1 - px * w, y1, z1 - pz * w,
-                x1 + px * w, y1, z1 + pz * w, x0 + px * w, y0, z0 + pz * w, color, alpha);
-    }
-
-    /** 一个菱形浮标（四片三角拼成）。 */
+    /** 一个菱形浮标：长轴沿画布 up、短轴沿画布 right，所以永远正对着看的人。 */
     private static void diamond(Canvas c, float x, float y, float z, float size, int color, float alpha) {
-        quad4(c, x, y + size, z, x + size * 0.6F, y, z, x, y - size, z, x - size * 0.6F, y, z,
+        quad4(c, x + c.ux() * size, y + c.uy() * size, z + c.uz() * size,
+                x + c.rx() * size * 0.6F, y + c.ry() * size * 0.6F, z + c.rz() * size * 0.6F,
+                x - c.ux() * size, y - c.uy() * size, z - c.uz() * size,
+                x - c.rx() * size * 0.6F, y - c.ry() * size * 0.6F, z - c.rz() * size * 0.6F,
                 color, alpha);
     }
 
-    /** 一个放射尖针（三角形，从中心长出去）。 */
-    private static void spike2(Canvas c, float x, float y, float z, float ca, float sa, float len,
+    /**
+     * 一根放射尖针：从挂点沿画布平面的 {@code (cos, sin)} 方向长出 {@code len}，根部宽、尖端窄。
+     * 命中星芒和闪光都用它 —— 铺在画布平面上，从哪个角度看都是一颗星，而不是侧过去的一条线。
+     */
+    private static void needle(Canvas c, float x, float y, float z, float cos, float sin, float len,
                               float width, int color, float alpha) {
-        float mx = x + ca * len * 0.5F;
-        float my = y + sa * len * 0.5F;
-        quad4(c, mx - sa * width, my + ca * width, z,
-                x + ca * len, y + sa * len, z,
-                mx - sa * width, my + ca * width, z,
-                mx + sa * width, my - ca * width, z, color, alpha);
-    }
-
-    /** {@link #flash} 用的尖针：落在相机平面上（右/上基），所以从任何角度看都是一颗星。 */
-    private static void spike(Canvas c, float x, float y, float z, float ca, float sa, float len,
-                             float width, int color, float alpha) {
-        float dx = c.rx() * ca + c.ux() * sa;
-        float dy = c.ry() * ca + c.uy() * sa;
-        float dz = c.rz() * ca + c.uz() * sa;
-        float px = -dz, pz = dx;
-        quad4(c, x, y, z,
-                x + dx * len, y + dy * len, z + dz * len,
-                x + dx * len * 0.55F + px * width, y + dy * len * 0.55F, z + dz * len * 0.55F + pz * width,
-                x - px * width, y, z - pz * width, color, alpha);
+        Vec dir = planeVec(c, cos, sin);
+        Vec side = planeVec(c, -sin, cos);
+        float hx = x + dir.x() * len, hy = y + dir.y() * len, hz = z + dir.z() * len;
+        quad4(c, x - side.x() * width, y - side.y() * width, z - side.z() * width,
+                hx - side.x() * width * 0.18F, hy - side.y() * width * 0.18F, hz - side.z() * width * 0.18F,
+                hx + side.x() * width * 0.18F, hy + side.y() * width * 0.18F, hz + side.z() * width * 0.18F,
+                x + side.x() * width, y + side.y() * width, z + side.z() * width, color, alpha);
     }
 
     /** 小亮点（星屑、花蕊尖、网交点）。 */
@@ -944,17 +988,19 @@ public final class FxShapes {
         buf.vertex(m, (float) x4, (float) y4, (float) z4).color(r, g, b, alpha).endVertex();
     }
 
-    private static void line(Canvas c, float x1, float y1, float z1, float x2, float y2, float z2,
-                             int color, float alpha) {
-        if (alpha <= 0.003F) {
+    /** 地面上的一条扁带（刻度、六芒星描边）：贴地铺，宽度沿切向，不再是 1 像素细线。 */
+    private static void floorBar(Canvas c, float x0, float z0, float x1, float z1, float y, float w,
+                                 int color, float alpha) {
+        float dx = x1 - x0;
+        float dz = z1 - z0;
+        float len = (float) Math.sqrt(dx * dx + dz * dz);
+        if (len < 1.0E-4F || alpha <= 0.003F) {
             return;
         }
-        float r = ((color >> 16) & 0xFF) / 255.0F;
-        float g = ((color >> 8) & 0xFF) / 255.0F;
-        float b = (color & 0xFF) / 255.0F;
-        Matrix4f m = c.pose();
-        c.lines().vertex(m, x1, y1, z1).color(r, g, b, alpha).normal(0.0F, 1.0F, 0.0F).endVertex();
-        c.lines().vertex(m, x2, y2, z2).color(r, g, b, alpha).normal(0.0F, 1.0F, 0.0F).endVertex();
+        float px = -dz / len * w;
+        float pz = dx / len * w;
+        quad4(c, x0 + px, y, z0 + pz, x1 + px, y, z1 + pz, x1 - px, y, z1 - pz, x0 - px, y, z0 - pz,
+                color, alpha);
     }
 
     // ------------------------------------------------------------------ 小工具
