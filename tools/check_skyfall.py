@@ -60,7 +60,7 @@ LANG_KEYS = [
     'skyfall.strike.busy',
 ]
 
-EXPECTED_CONFIGS = 276   # 6.14.0：对齐参考包打击演出 1 条（275→276，strike_audio）；上一笔：6.11.0 末日肆虐 14 条（261→275）
+EXPECTED_CONFIGS = 293   # 6.15.0：神话工具拆不可破坏方块 17 条（276→293，[mythic_tool] 整段）；上一笔：6.14.0 对齐参考包打击演出 1 条（275→276，strike_audio）
 FAILS = []
 
 

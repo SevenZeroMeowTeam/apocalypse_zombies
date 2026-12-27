@@ -5,7 +5,7 @@ Forge 1.20.1 的末日僵尸模组。僵尸按全局等级与尸潮波次逐阶�
 
 | | |
 |---|---|
-| **当前版本** | `6.14.0` |
+| **当前版本** | `6.15.0` |
 | **Minecraft** | 1.20.1 |
 | **Forge** | 47.4.0+（开发机运行实例 47.4.27） |
 | **GeckoLib** | 4.8.4 —— **硬依赖**（`mandatory=true`），由玩家自行安装，本模组不捆绑 |
@@ -298,6 +298,7 @@ cp build/libs/apocalypse_zombies-<ver>.jar \
 | `player_fell` | **斧子一键砍伐**（6.3.0 起）：`enabled`（默认开）、`take_leaves`（连带清树冠，树叶不扣耐久，默认开）、`max_blocks`（原木+树叶合计上限，默认 128、最高 256）、`consume_durability`（每根原木扣 1 耐久，默认开）、`sneak_disables`（潜行只砍一格）、`to_inventory`（原木 / 树苗 / 苹果进背包）、`highlight` / `count`（绿色描边 + 准星下「会砍倒几格」）。斧头+原木的目标归它，一键挖掘自动让路 |
 | `compat` | **外家模组兼容**：`copper_recipe_dedup`（1.2.1 起，铜装备同形配方去重）、`restore_vanilla_recipes`（6.3.0 起，把 hcsurvival 用「1 个屏障」禁掉的原版石×5 / 木斧镐锄×3 假配方换回真原版配方；认不得的屏障假配方直接剔除） |
 | `orbital_strike` | **轨道打击遥控器**（1.2.5 起；2.0.0 起四种弹种）：`enabled`（总开关）、`radius`（基础选区半边长 1~96，各模式再乘倍率）、`damage`（中心伤害，半心单位）、`kill_chance`（每次命中秒杀几率 %）、`damage_mobs`、`destroy_blocks`、`destroy_mode`（`cube` / `column`）、`fall_ticks`、`cooldown`（冷却秒，按模式缩放）、`lock_ticks`（**前摇 tick，默认 140 = 7 s**）、`max_hardness`、`protected`、`cinematic_camera`、`post_cinema`（**6.14 由 `post_shader_experimental` 改名并默认开**：FBO 后处理链，驱动报 GL 错误会自行永久关闭，运行时开关 `/orbitpost on|off`）、`strike_audio`（**6.14 新增，默认开**：命中前抽气 → 命中当拍留白 → 爆炸按声速 17 格/tick 延迟到达，全用原版录音，音量走「天气」滑条）、`break_bedrock`（**能否挖穿基岩，默认开**）、`default_mode`（`cannon` / `lance` / `gravity` / `storm` / `laser`）、`allow_mode_switch` |
+| `mythic_tool` | **神话工具拆不可破坏方块**（6.15.0 起）：`enabled`（总开关）、`mode`（`shatter` 右键一击 / `mine` 按住左键钻 / `both`）、`quality_key` + `quality_value`（认哪个 NBT 键算「神话品质」，默认 `cd_quality` = `mythic`）、`accept_model_data`（也认 `CustomModelData=15001`）、`extra_tools`（额外点名的物品 id）、`by_hardness`（**硬度 -1 自动全部纳入**，别的模组自造的不可破坏方块跟着生效）、`blocks` / `deny`（目标名单 / 黑名单，黑名单压过一切、默认空——末地那两格 6.15.0 起已挪进目标名单）、`block_entities`（带方块实体的也拆）、`drop_self`（没战利品表就掉本体）、`mine_ticks`（钻一格几 tick）、`cooldown_ticks` / `rate_limit`（限速）、`reach`（服务端校验距离）、`effects`（演出强度 0~200，0=只掉东西不放特效）、`sound`（叠一层崩裂音） |
 
 > **图形界面**：`模组列表 → 选中 Apocalypse Zombies → 配置`（1.1.79 起真能用了）——
 > 列出**全部 232 项配置**，布尔点开/关、数字直接填、列表用逗号分隔，点「完成」立刻写回上面那个 TOML 文件。
@@ -308,6 +309,67 @@ cp build/libs/apocalypse_zombies-<ver>.jar \
 ---
 
 ## 更新日志
+
+### 6.15.0 — 2026-12-26
+
+**神话品质的镐子现在真能拆掉基岩 / 屏障 / 命令方块这一类「生存里根本拿不到」的方块，并且把方块本体掉出来。**
+
+起因是 Crafting Dead 的神话品质那句 tooltip——「Ignores game rules — Unbreakable — Damage x5」。逐 class 核对之后
+确认它**只是文案**：`craftingdead:mythic_upgrade` 工作台做出来的产物是**原版下界合金镐本体**（配方
+`NDN/DCD/NDN`，结果 `minecraft:netherite_pickaxe`），只是额外写了 NBT `cd_quality="mythic"` 与
+`CustomModelData=15001`；品质值只参与伤害倍率和 tooltip，挖掘速度走另一条 `cd_tool_material`，
+四个 CD jar 里连 `bedrock` / `command_block` 字符串都没出现。所以这条能力完全由本模组实现。
+
+- **为什么不改挖掘速度。** 1.20.1 Forge 的 `PlayerEvent.BreakSpeed` 只有 `setNewSpeed`，没有高版本那个
+  「自定义破坏进度」标志；而原版 `BlockState#getDestroyProgress` 一看到硬度 -1 就直接返回 0，玩家的
+  速度根本乘不进去。这条路两端都走不通，于是两种手感各自计时。
+- **`mode = shatter`（默认）**：对着目标方块**右键一下**整块崩掉。命令方块 / 结构方块这类右键要开界面的
+  方块只在**潜行+右键**时接管（潜行右键原版本来什么都不做），不会抢 GUI。
+- **`mode = mine`**：按住左键钻 `mine_ticks`（默认 24 tick = 1.2 s）。进度画在原版的龟裂贴图上
+  （`ClientLevel#destroyBlockProgress`，1.20.1 吃 0~9 档），准星下方补一条极细的进度线；钻满发一个 C2S 包，
+  服务端校验后才落地——被冷却卡住时裂缝停在最后一档，看着是「在等下一刀」而不是「钻坏了」。
+- **判定在服务端，客户端只能投一票**：手里是不是神话工具、这格够不够格、距离（`reach`，按方块中心算，
+  多给 1.5 格容差）、`cooldown_ticks`、每 20 tick 的滑动 `rate_limit`，任何一项不过就是 no-op，
+  被拒绝也不回包（成功那次会由演出包反证）。
+- **目标怎么认**：`by_hardness = true` 把所有 `getDestroySpeed < 0` 的方块自动纳入——基岩、屏障、三种命令方块、
+  结构方块、拼图、光源、结构空位、终末传送门框架、**终末传送门与折跃门**全是硬度 -1，
+  **其它模组自造的不可破坏方块不用登记也跟着生效**。`blocks` 名单再补上「不是 -1 但生存拿不到」的
+  下界合金强化岩（硬度 55），并把末地那两格显式写出来，好让人一眼看得见它们是可拆的。
+- **黑名单默认空**（`deny`）：终末传送门与折跃门以前在这儿（怕一次误触把回程路右键掉），现在按要求挪进目标名单，
+  所以「哪些方块绝对不能拆」得自己写。两格的后果都在配置注释里：折跃门拆掉就是那趟末地船之旅回不来了；
+  终末传送门拆掉之后，回家那扇门要等下一次末影龙死亡才重新生成。信标**不**在名单里——它硬度 3、
+  生存本来就能做出来也本来就能挖，不需要这条特权。
+- **掉落**：这些方块全部写着 `noLootTable()`，`Block.getDrops` 一定给空，所以走 `getCloneItemStack`
+  兜底掉本体（与 F3+中键取方块同一条路，潜影盒那种自己重写了这条的方块会连内容一起抄）。
+  **命令方块 / 结构方块 / 拼图方块要另补一步**：原版 `getCloneItemStack` 对它们只给个空壳，而
+  `GameMasterBlockItem` 读的是物品上的 `BlockEntityTag`——不补就会掉出一块「指令被洗掉」的命令方块，
+  所以这里照原版取方块那条路把 `saveWithoutMetadata()` 抄进 `BlockEntityTag`，掉出来的那一块带着原来的指令与权限。
+  反过来，**终末传送门与折跃门在物品注册表里根本没有对应物品**（`Items.java` 没给它们注册过 `BlockItem`），
+  拆掉就是消失，掉不出任何东西。创造模式下原版什么都不掉，这里也跟着不掉，免得刷出一地基岩。
+- **顺带清了笔旧账**：轨道炮的 `break_bedrock` 以前是把基岩**静默删掉**，玩家连一块都拿不到；现在拿神话镐
+  去拆炸剩下的坑沿就能真的捡到基岩。
+
+特效照 The Shooting Star Addition 的 `HalleyFx` 那几招搬**做法**（没有引用参考包任何资产）：
+
+- 碎屑按**原方块状态**喷——服务端在方块还在时快照 `Block.getId(state)` 随演出包发过来，
+  基岩崩出基岩屑、屏障崩出屏障屑，不是一律灰烟（包到客户端时那一格早就是空气了）。
+- 镜头用 **trauma 包络**而不是每帧随机：`j -= 0.035` 衰减、`k = min(1, k*0.4 + j*j*0.35)` 平滑，
+  三段不同频率的正弦分别打偏航/俯仰/翻滚。上限只有 0.85°——一格方块的冲击比轨道轰炸小一个数量级才不违和，
+  纯随机的每帧跳变观感是「画面坏了」。
+- 神话色（CD 的 `ItemQuality.MYTHIC` = `0xFF00FF`）只落在粉尘与屏幕四边的短闪上，不糊全屏；
+  另配电弧与末影烛光的点状粒子，读作「有东西从规则缝里漏出来」。
+- 声音在原版碎裂音之外叠两层极小声的：`ANVIL_LAND` 高调（低频金属余响）+ `BEACON_POWER_SELECT`（那口「叮」）。
+  没有做参考包的声速延迟——命中距离 ≤6 格时 `min(30, dist/17)` 恒为 0，那一招是给几百格外的打击用的（6.14 已用在轨道打击上）。
+- 钻孔途中每 3 tick 从命中面飘一小撮同方块碎屑，配合原版龟裂，边钻边掉渣。
+
+**网络协议 3 → 4**：新加两个包（C2S 的 `MythicMineRequestPacket`、S2C 的 `MythicBreakPacket`）不升号的话，
+旧客户端收到没注册的消息 id 会直接断线，报出来还是一句看不懂的解码异常。
+
+**这一版没有游戏内目视验证**（本机开不了图形客户端）：只做到编译（`compileJava` 通过）、门禁
+（`tools/check_skyfall.py` PASS，配置项 276→293，新增订阅全部走已在册的 FORGE 总线）、GLSL 实机编译照旧、
+打包与两台实例的装机校验。装机后的自检：拿一把神话品质镐（`/give @s netherite_pickaxe` 后手动写
+`cd_quality`，或走 CD 的神话升级台）→ 对着基岩右键一下（或按住左键钻）→ 看有没有掉出基岩、
+有没有崩屑与镜头余震；嫌特效晃眼就把 `effects` 调到 40 或 0，嫌太松就把 `mode` 改成 `mine` 或整段 `enabled=false`。
 
 ### 6.14.0 — 2026-12-26
 

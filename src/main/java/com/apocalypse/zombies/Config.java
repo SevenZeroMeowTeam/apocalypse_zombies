@@ -663,6 +663,26 @@ public final class Config {
     public static final ForgeConfigSpec.BooleanValue ENABLE_TEXTURE_FILTERING;
     public static final ForgeConfigSpec.BooleanValue ENABLE_ANISOTROPIC_FILTERING;
 
+    // ---- 神话品质工具拆「不可破坏」方块（v6.15.0）----
+    public static final ForgeConfigSpec.BooleanValue MYTHIC_TOOL_ENABLED;
+    /** {@code shatter}（右键一击）/ {@code mine}（按住左键钻）/ {@code both}。 */
+    public static final ForgeConfigSpec.ConfigValue<String> MYTHIC_TOOL_MODE;
+    public static final ForgeConfigSpec.ConfigValue<String> MYTHIC_QUALITY_KEY;
+    public static final ForgeConfigSpec.ConfigValue<String> MYTHIC_QUALITY_VALUE;
+    public static final ForgeConfigSpec.BooleanValue MYTHIC_ACCEPT_MODEL_DATA;
+    public static final ForgeConfigSpec.ConfigValue<List<? extends String>> MYTHIC_EXTRA_TOOLS;
+    public static final ForgeConfigSpec.BooleanValue MYTHIC_BY_HARDNESS;
+    public static final ForgeConfigSpec.ConfigValue<List<? extends String>> MYTHIC_BLOCKS;
+    public static final ForgeConfigSpec.ConfigValue<List<? extends String>> MYTHIC_DENY;
+    public static final ForgeConfigSpec.BooleanValue MYTHIC_BLOCK_ENTITIES;
+    public static final ForgeConfigSpec.BooleanValue MYTHIC_DROP_SELF;
+    public static final ForgeConfigSpec.IntValue MYTHIC_MINE_TICKS;
+    public static final ForgeConfigSpec.IntValue MYTHIC_COOLDOWN;
+    public static final ForgeConfigSpec.IntValue MYTHIC_RATE_LIMIT;
+    public static final ForgeConfigSpec.DoubleValue MYTHIC_REACH;
+    public static final ForgeConfigSpec.IntValue MYTHIC_EFFECTS;
+    public static final ForgeConfigSpec.BooleanValue MYTHIC_SOUND;
+
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
 
@@ -1617,6 +1637,79 @@ public final class Config {
         ENABLE_ANISOTROPIC_FILTERING = b.comment("Placeholder: reserved for per-texture anisotropic filtering of",
                         "mod-generated textures. Currently a no-op (vanilla does not expose it).")
                 .define("anisotropic_filtering", false);
+        b.pop();
+
+        b.comment("神话品质工具（Crafting Dead 的「神话」升级产物，本质是带着 cd_quality=mythic 的原版下界合金镐）",
+                        "允许拆掉原版根本挖不动的方块 —— 基岩 / 屏障 / 命令方块 / 结构方块 / 末地传送门框架 ——",
+                        "并把方块本体掉出来。CD 那句「Ignores game rules」只是 tooltip 文案，它自己没有任何",
+                        "拆方块逻辑（已逐 class 核对过），所以这条完全由本模组实现。默认关闭的东西一个都不碰。")
+                .push("mythic_tool");
+        MYTHIC_TOOL_ENABLED = b.comment("总开关（默认开）。关掉之后神话镐与原版完全一致：基岩挖不动、不掉东西。")
+                .define("enabled", true);
+        MYTHIC_TOOL_MODE = b.comment("触发手感：",
+                        "shatter = 对着目标方块右键一下，整块「星碎」炸开（默认；按住右键会走原版使用中，",
+                        "所以带界面的方块 —— 命令方块 / 结构方块 —— 请用潜行+右键，免得抢了它的 GUI）。",
+                        "mine = 按住左键钻，进度条由本模组自己算（1.20.1 的 Forge 没有开放「自定义破坏进度」，",
+                        "原版 BlockState#getDestroyProgress 见到硬度 -1 直接返回 0，所以改挖掘速度这条路走不通），",
+                        "钻满 mine_ticks 就碎，观感接近真挖矿。",
+                        "both = 两种都开。")
+                .define("mode", "shatter");
+        MYTHIC_QUALITY_KEY = b.comment("判断「是不是神话品质」时读的 NBT 键名。CD 用的是 cd_quality",
+                        "（QualityHelper.QUALITY_KEY）。换/加模组时改这里即可，不必等本模组更新。")
+                .define("quality_key", "cd_quality");
+        MYTHIC_QUALITY_VALUE = b.comment("该键等于此值（忽略大小写）时算神话品质。留空 = 只看键是否存在。")
+                .define("quality_value", "mythic");
+        MYTHIC_ACCEPT_MODEL_DATA = b.comment("也认 CustomModelData=15001（CD 的 applyMythicUpgrade 同时会写这个，",
+                        "用来切神话模型）。关掉则只认上面的 NBT 键。")
+                .define("accept_model_data", true);
+        MYTHIC_EXTRA_TOOLS = b.comment("额外的「就算它是神话工具」物品 id（带不带 minecraft: 都行）。",
+                        "给没有品质系统的模组用，例如 mythologicalbaltic 的镐子。")
+                .defineList("extra_tools", List.of(), o -> o instanceof String);
+        MYTHIC_BY_HARDNESS = b.comment("自动把所有「硬度为 -1」的方块纳入目标（默认开）。",
+                        "这条就是「连其它模组的同类不可破坏方块也一起拆」的实现方式 —— 按硬度判定，",
+                        "不用逐个方块登记。关掉则只认下面的 blocks 名单。")
+                .define("by_hardness", true);
+        MYTHIC_BLOCKS = b.comment("显式目标名单（与 by_hardness 取并集）。默认是原版那些「生存拿不到」的方块：",
+                        "基岩 / 屏障 / 三种命令方块 / 结构方块 / 结构空位 / 拼图方块 / 光源 / 下界合金强化岩 /",
+                        "终末传送门框架，外加 6.15.0 起按要求列入的终末传送门与折跃门。",
+                        "信标不在名单里 —— 它硬度 3、生存本来就能做出来也本来就能挖，不需要这条特权。")
+                .defineList("blocks", List.of("minecraft:bedrock", "minecraft:barrier",
+                        "minecraft:command_block", "minecraft:chain_command_block",
+                        "minecraft:repeating_command_block", "minecraft:structure_block",
+                        "minecraft:structure_void", "minecraft:jigsaw", "minecraft:light",
+                        "minecraft:reinforced_deepslate", "minecraft:end_portal_frame",
+                        "minecraft:end_portal", "minecraft:end_gateway"),
+                        o -> o instanceof String);
+        MYTHIC_DENY = b.comment("永远不碰的黑名单（优先级最高，压过上面两条）。默认**空** ——",
+                        "这两格末地门户以前在黑名单里（怕一次误触把回程路右键掉），6.15.0 起按维护者的要求",
+                        "挪进上面的目标名单了，所以「哪些方块绝对不能拆」要自己往这里写。",
+                        "提醒一句：终末传送门与折跃门在物品注册表里根本没有对应物品，拆掉就是消失、不掉任何东西；",
+                        "而拆掉终末传送门之后，回家的那扇门要等下一次末影龙死亡才会重新生成。")
+                .defineList("deny", List.of(),
+                        o -> o instanceof String);
+        MYTHIC_BLOCK_ENTITIES = b.comment("允许拆「带方块实体」的方块（命令方块、结构方块、信标……默认开）。",
+                        "关掉的后果是这些一个都拆不动 —— 它们全是 EntityBlock。")
+                .define("block_entities", true);
+        MYTHIC_DROP_SELF = b.comment("战利品表什么都没给时，直接掉方块本体（基岩 / 屏障就是没有战利品表）。",
+                        "关掉之后这些方块会「无声消失」，看着像 bug，所以默认开。容器类方块实体走战利品表，",
+                        "内容物会被原样抄进掉出来的那份本体 NBT 里（潜影盒同款行为），所以不需要单独的开关。")
+                .define("drop_self", true);
+        MYTHIC_MINE_TICKS = b.comment("mine 模式钻一格要按住多少 tick（20 = 1 秒）。默认 24 tick。")
+                .defineInRange("mine_ticks", 24, 2, 200);
+        MYTHIC_COOLDOWN = b.comment("同一玩家两次破坏之间的最短间隔（tick）。默认 6 = 0.3 秒，",
+                        "既是手感也是限速：shatter 模式下没有它，右键连点就能秒切一整层基岩。")
+                .defineInRange("cooldown_ticks", 6, 0, 100);
+        MYTHIC_RATE_LIMIT = b.comment("滑动限速：每 20 tick 最多拆几格（默认 8）。与冷却各管各的，",
+                        "防的是「宏连点」和 mine 模式下的连续高速破坏。")
+                .defineInRange("rate_limit", 8, 1, 64);
+        MYTHIC_REACH = b.comment("服务端校验距离：目标方块中心超过这个距离就拒绝（默认 6.0，",
+                        "原版生存挖掘距离约 4.5，这里给神话工具一点余量）。")
+                .defineInRange("reach", 6.0D, 1.0D, 16.0D);
+        MYTHIC_EFFECTS = b.comment("演出强度（0~200，默认 100）：碎屑数量、镜头震动、余烬与闪光都按它缩放。",
+                        "0 = 只掉东西不放特效（眩晕/低配友好）。")
+                .defineInRange("effects", 100, 0, 200);
+        MYTHIC_SOUND = b.comment("拆成功时叠一层「崩裂」音（原版碎裂音照常播，这里加的是低频爆点与金属余响）。")
+                .define("sound", true);
         b.pop();
 
         SPEC = b.build();

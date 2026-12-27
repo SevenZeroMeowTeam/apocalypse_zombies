@@ -6,6 +6,7 @@ import com.apocalypse.zombies.client.gui.ApocalypseTitleScreen;
 import com.apocalypse.zombies.client.renderer.OrbitalCinematic;
 import com.apocalypse.zombies.client.renderer.OrbitalScreenFX;
 import com.apocalypse.zombies.client.renderer.OrbitalStrikeHighlighter;
+import com.apocalypse.zombies.client.renderer.MythicToolFx;
 import com.apocalypse.zombies.client.renderer.TreeFellHighlighter;
 import com.apocalypse.zombies.client.renderer.VeinMineHighlighter;
 import com.apocalypse.zombies.client.weapon.WeaponArms;
@@ -189,6 +190,8 @@ public final class ClientEvents {
         AmmoWheel.dismiss(Minecraft.getInstance());
         // v6.7.0：进行中的爆炸观感（冲击波/焦痕）同样不能跨世界。
         com.apocalypse.zombies.client.explosion.ExplosionEffects.Manager.reset();
+        // v6.15.0：神话钻孔的本地计时与镜头余震不能跨世界留着
+        MythicToolFx.reset();
     }
 
     @SubscribeEvent
@@ -255,6 +258,9 @@ public final class ClientEvents {
 
         // Local-only: the zoom and the raised pose ease in over the gun's aim time, so this runs every tick.
         GunAimState.tick(minecraft);
+
+        // v6.15.0：神话工具按住左键拆不可破坏方块的计时（开关/手里有没有工具都在里面判）
+        MythicToolFx.tick(minecraft);
 
         // 弹种轮盘：R 的按下与松开都归它管（按住弹、松开装）。必须排在下面那几个提前 return 之前 ——
         // 手里没枪、或轮盘开着时又开了别的界面，这两种情况都得让"松开 R"这件事被处理掉，否则轮盘会挂住。
@@ -352,6 +358,8 @@ public final class ClientEvents {
         // v6.7.0：常规爆炸（TNT/苦力怕/爆破者）的短促镜头震动，同样叠在最上层。
         com.apocalypse.zombies.client.explosion.ExplosionEffects.applyCameraShake(
                 event, Minecraft.getInstance());
+        // v6.15.0：神话拆基岩那一下的短促余震（比爆炸小一个数量级）
+        MythicToolFx.applyCameraShake(event, Minecraft.getInstance());
     }
 
     /**
@@ -496,6 +504,7 @@ public final class ClientEvents {
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
         VeinMineHighlighter.render(event);   // 1.1.82：玩家一键挖掘的描边（自己判断 stage / 开关）
         TreeFellHighlighter.render(event);   // 6.3.0：斧子一键砍伐的描边（同一套笔画，绿色）
+        MythicToolFx.renderOutline(event);     // 6.15.0：正在钻的那一格描神话色边
         OrbitalStrikeHighlighter.render(event);   // 1.2.5：轨道打击选区立方体描边（自己判断 stage / 开关）
         com.apocalypse.zombies.client.renderer.OrbitSkyShader.render(event); // v4.0.9：轨道维度程序化天幕
         com.apocalypse.zombies.client.renderer.OrbitSpacePass.render(event); // v6.0：全屏 raymarch 太空全景
@@ -748,6 +757,8 @@ public final class ClientEvents {
         // 玩家一键挖掘的数字（准星下方那行「会连挖 N 格」）—— 自己判断开关与准星状态。
         VeinMineHighlighter.renderCount(graphics, minecraft);
         TreeFellHighlighter.renderCount(graphics, minecraft);   // 6.3.0：砍树的数字（原木+斧头归砍树，其余归连挖，不会重叠）
+        MythicToolFx.renderProgress(graphics, minecraft);         // 6.15.0：钻孔进度线（准星下方）
+        MythicToolFx.renderFlash(graphics, minecraft);            // 6.15.0：拆成一下的四边神话色闪
 
         float progress = GunAimState.getAimProgress(event.getPartialTick());
         if (progress > 0.0F && GunAimState.hasScopeOverlay()) {
