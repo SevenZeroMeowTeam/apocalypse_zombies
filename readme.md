@@ -4398,6 +4398,7 @@ default 方法），替换 `F:\.minecraft\versions\1.20.1-Forge_47.4.26\mods\` �
                                        # → build/netease/geckolib-forge-1.20.1-<glver>.jar（依赖）
 python tools/deploy_netease.py         # 构建 + 15 项包内自检（含“本模组 jar 不含 jar-in-jar”）+ 并列安装两包
 python tools/check_netease_api.py      # API 面自检：47.4.0 编译 → 47.3.0 运行，逐个 forge import 查平台 jar
+python tools/check_netease_link.py     # 链接面自检：出货 jar 每条原版引用按 SRG 名+描述符在平台 jar 里按继承链解析
 ```
 
 平台事实、定位过程（含一次误判的复盘）、未决事项见 [`docs/wiki/10-网易Java版适配.md`](docs/wiki/10-网易Java版适配.md)。

@@ -54,6 +54,36 @@
 > API 面已核验（6.11.0 → 6.11.1）：修复只改了资源路径，全项目 Forge import **仍是 72 个、集合完全相同**；
 > 用 Forge 1.20.1-47.3.0 官方 jar 重查一遍，结果同上（70 个命中，`Dist` / `OnlyIn` 由运行环境自带）。
 
+> **追加（6.15.0，2026-12-27）**：本线 rebase 跟进 main（6.11.1 → 6.15.0，含 6.12 补中文、6.13/6.14 轨道炮、
+> 6.15 神话工具）后**装机一次** —— `python tools/deploy_netease.py --no-build` **15 项判定全过**，客户端 `mods/`
+> 现为 `apocalypse_zombies-6.15.0-netease.jar`（**41,056,529 B · 925 条目 · 366 个 class**，md5 `125d7d91298e…`，
+> 与 `build/libs/` 下开发包逐字节相同）+ `geckolib-forge-1.20.1-4.8.4.jar`；旧 6.11.1 进 `mods_backup/`。
+> API 面复跑 `check_netease_api.py` 也是 4 项全过（72 个 import 零缺失、29 个类做过成员差集、零命中）。
+>
+> **新增第三道门禁 `tools/check_netease_link.py`（原版字节码链接面）**：前两道管的是 GeckoLib 与 Forge API，
+> 这一道把出货 jar 里**每一条对原版的引用**（`javap -v` 常量池的 Methodref / InterfaceMethodref / Fieldref，
+> 本次 1658 条去重项 / 380 个被点名类）按 **SRG 名 + 描述符**在平台 jar 集合里沿继承链解析。
+> 平台索引的 classpath 顺序就是真机的类解析优先级：**`forge-1.20.1-47.3.0-client.jar`（1370 个**打过补丁的**
+> 原版类）必须排在未打补丁的 `client-…-srg.jar` 前面** —— `Entity.getPersistentData`、`BlockTags.create`、
+> `Explosion.getPosition`、`BlockEntity.onChunkUnloaded` 这批 Forge 补丁成员只在补丁 jar 里，只按 srg jar
+> 索引会成片误报（第一版就误报过 144 条）。反过来，**只用补丁 jar 也不行**：它只有 1370 个类。
+>
+> 6.15.0 首跑报出 **3 条真问题**，逐条处理后复跑 **0 条**：
+>
+> 1. `ResourceLocation.withDefaultNamespace(String)` / `fromNamespaceAndPath(String,String)` ——
+>    平台两份 jar **都没有**（1.20.1 原版没有这两个静态，Forge 也没补），47.4.0 编译期能过纯靠开发包里的映射。
+>    网易端一链接到就 `NoSuchMethodError` ⇒ 全部改两参构造器（见 `util/RLs` 的注释与网易线提交）。
+>    **修正 2026-12-24 的那条记录**：同批被怀疑的 `ResourceLocation.tryParse`（SRG `m_135820_`）**平台侧是有的**，
+>    缺的只有上面两个；`RLs.tryParse` 作为「不信任运行时的自由文本解析入口」保留，但它不是必需阻断项。
+> 2. `RangedBowAttackGoal` 的**类型变量上界两侧不同**：开发包 `<T extends Monster & RangedAttackMob>`，
+>    平台 47.3.0 补丁 `<T extends Mob & RangedAttackMob>`。`MarksmanSkeleton` 原来写菱形
+>    `new RangedBowAttackGoal<>(this, …)`，构造器引用被擦成 `(Monster;DIF)V` —— 网易端**没有这个签名**，
+>    生成精英骷髅时会炸。改成显式类型参数 `new RangedBowAttackGoal<MarksmanSkeleton>(…)` 后擦成
+>    `(Mob;DIF)V`（与 `SoldierZombie` 弓手那条匿名子类同形），门禁确认两侧都能链接。
+>
+> 以上仍是**离线字节码级**结论：**没有真机目视**。验收照 §三：MCStudio 里完全退出再启动，读 DEBUG 日志的
+> `Found valid mod file apocalypse_zombies-6.15.0-netease.jar` + `Found 0 mod requirements missing` 两条。
+
 - **网易产物**：`build/netease/apocalypse_zombies-1.1.46-netease.jar`（2,072,194 B · 259 条目），由 `neteaseJar`
   （Copy 改名，**不重新打包**）产出 ⇒ 与 `build/libs/apocalypse_zombies-1.1.46.jar` **逐字节相同**
   （条目名集合相同、逐条目 CRC 全同 —— 脚本里是硬断言）。
@@ -253,6 +283,8 @@ python tools/deploy_netease.py --no-build # 复用已有产物，只做出货与
 |---|---|
 | `build.gradle` | `neteaseBundledLibs` 配置 + `neteaseLibs` 任务（文件末尾），含"为什么不能内嵌"的实证注释 |
 | `tools/deploy_netease.py` | 网易出货脚本：构建 + 15 项包内自检 + 并列安装两个 jar |
+| `tools/check_netease_api.py` | **Forge API 面**门禁：72 个 forge import 逐个查平台 jar + 改动文件的成员差集（47.4.0 编译 → 47.3.0 运行） |
+| `tools/check_netease_link.py` | **原版字节码链接面**门禁：出货 jar 的每条 `net/minecraft` 引用按 SRG 名 + 描述符在平台 jar 集合里按继承链解析；平台 classpath **把 `forge-*-client.jar`（打过补丁的原版类）排在未打补丁的 srg jar 前** |
 | `src/main/resources/META-INF/mods.toml` | geckolib 依赖声明（**不要删**） |
 | `NOTICE.md` | 产物许可表、GeckoLib 随包分发说明 |
 | `readme.md` | 构建命令与产物表 |
