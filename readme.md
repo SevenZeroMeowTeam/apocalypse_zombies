@@ -22,7 +22,7 @@ Forge 1.20.1 的末日僵尸模组。僵尸按全局等级与尸潮波次逐阶�
 ```bash
 ./gradlew build                                  # 开发包（含借用的音效与转录动画）
 ./gradlew clean build cleanJar borrowedPack      # 三件产物一起出
-./gradlew jar neteaseLibs                        # 网易 Java 版：模组 + 依赖 jar（并列安装）
+./gradlew jar neteaseJar neteaseLibs             # 网易 Java 版：<ver>-netease.jar + 并列安装的依赖 jar
 ```
 
 产物都落在 `build/libs/`：
@@ -32,6 +32,7 @@ Forge 1.20.1 的末日僵尸模组。僵尸按全局等级与尸潮波次逐阶�
 | `apocalypse_zombies-<ver>.jar` | **有** | 开发 / 自用。**不得商用、不得公开分发** |
 | `apocalypse_zombies-<ver>-clean.jar` | 无 | 分发用。动画为完全原创的手工版 |
 | `geckolib-forge-1.20.1-4.8.4.jar`（落在 `build/netease/`） | 无 | 网易中国版 Java 版用：**依赖必须与模组并列安装**，见[网易适配](docs/wiki/10-网易Java版适配.md) |
+| `apocalypse_zombies-<ver>-netease.jar`（落在 `build/netease/`） | **有** | 网易客户端装这份：`neteaseJar` 只把开发包改名，与第一行那份开发包是同一份字节 |
 | `apocalypse_zombies-borrowed-assets.zip` | 有 | 本地资源包，装进 `resourcepacks/` 把借来的音效与动画覆盖回去 |
 
 > **网易版 = 默认 jar + GeckoLib 独立 jar 两个包并存**（网易客户端的 `mods/` 由平台分发，没有 GeckoLib，玩家也装不了）。
@@ -4219,9 +4220,11 @@ default 方法），替换 `F:\.minecraft\versions\1.20.1-Forge_47.4.26\mods\` �
 `JarSelector` 都会优先用顶层那个，不碰包里的内嵌副本）。
 
 ```bash
-./gradlew jar neteaseLibs     # → build/libs/apocalypse_zombies-<ver>.jar（模组）
-                              # → build/netease/geckolib-forge-1.20.1-<glver>.jar（依赖）
-python tools/deploy_netease.py   # 构建 + 15 项包内自检（含“本模组 jar 不含 jar-in-jar”）+ 并列安装两包
+./gradlew jar neteaseJar neteaseLibs   # → build/libs/apocalypse_zombies-<ver>.jar（开发包本体）
+                                       # → build/netease/apocalypse_zombies-<ver>-netease.jar（网易产物，只改名）
+                                       # → build/netease/geckolib-forge-1.20.1-<glver>.jar（依赖）
+python tools/deploy_netease.py         # 构建 + 15 项包内自检（含“本模组 jar 不含 jar-in-jar”）+ 并列安装两包
+python tools/check_netease_api.py      # API 面自检：47.4.0 编译 → 47.3.0 运行，逐个 forge import 查平台 jar
 ```
 
 平台事实、定位过程（含一次误判的复盘）、未决事项见 [`docs/wiki/10-网易Java版适配.md`](docs/wiki/10-网易Java版适配.md)。
