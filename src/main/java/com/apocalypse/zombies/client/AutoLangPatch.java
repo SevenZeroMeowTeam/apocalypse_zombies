@@ -70,7 +70,8 @@ public final class AutoLangPatch {
 
     /** 补丁表：由 tools/mod_lang_translate.py --write 生成，别手改。 */
     private static final ResourceLocation TABLE =
-            ResourceLocation.fromNamespaceAndPath(ApocalypseZombies.MOD_ID, "auto_lang/entries.json");
+            // 两参构造器而非 fromNamespaceAndPath：网易端运行时没有 1.19.3 的便捷静态（见 util/RLs）。
+            new ResourceLocation(ApocalypseZombies.MOD_ID, "auto_lang/entries.json");
 
     /** 解析一次就够：内容来自我们自己的 jar，重载不会变。 */
     private static volatile Map<String, String> table;

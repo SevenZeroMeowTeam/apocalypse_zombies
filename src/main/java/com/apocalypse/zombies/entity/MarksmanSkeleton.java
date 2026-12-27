@@ -303,7 +303,10 @@ public class MarksmanSkeleton extends AbstractSkeleton implements EliteMob, GeoE
                 Config.AI_GIANT_ARROW_TURN.get(), Config.AI_SKELETON_GIANT_COOLDOWN.get(),
                 Config.AI_GIANT_ARROW_WINDUP.get(), Config.AI_GIANT_ARROW_LIFE.get()));
         this.goalSelector.addGoal(2, new KeepDistanceGoal(this, 1.0D, 7.0D, 18.0D));
-        this.goalSelector.addGoal(4, new RangedBowAttackGoal<>(this, 1.0D, 20, (float) BOW_RANGE));
+        // 显式类型参数而不是菱形：菱形会按 47.4.0 的类型变量上界把构造器引用擦成
+        // (Monster;DIF)V，网易端那份 47.3.0 补丁是 (Mob;DIF)V，一 new 就 NoSuchMethodError。
+        // 写死类型参数后字节码与 SoldierZombie 弓手那条一致，两侧都能链接（tools/check_netease_link.py）。
+        this.goalSelector.addGoal(4, new RangedBowAttackGoal<MarksmanSkeleton>(this, 1.0D, 20, (float) BOW_RANGE));
         this.goalSelector.addGoal(7, new WaterAvoidingRandomStrollGoal(this, 1.0D));
         this.goalSelector.addGoal(8, new LookAtPlayerGoal(this, Player.class, 8.0F));
         this.goalSelector.addGoal(8, new RandomLookAroundGoal(this));
