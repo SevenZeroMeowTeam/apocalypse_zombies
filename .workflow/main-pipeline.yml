@@ -1,0 +1,72 @@
+# Gitee Go 流水线：推 main 就自动打包 + 上传制品 + 发布。
+#
+# 和 GitHub 那边 .github/workflows/build.yml 并存、互不影响：
+#   GitHub = 权威 CI（发 preview / v<mod_version> Release）
+#   Gitee  = 国内镜像的自动打包，产物进 Gitee 制品库（默认下载慢的那条路走这里）
+#
+# 只在 main 上跑：Gitee Go 每个仓库只有 200 分钟免费构建时长，而 Forge 1.20.1
+# 首次构建要拉 MC 资源 + 反编译，一轮十来分钟，别把额度烧在分支提交上。
+# 需要分支级自检时再照这个文件加一条 .workflow/branch-pipeline.yml。
+version: '1.0'
+name: main-pipeline
+displayName: 主分支自动打包发布
+stages:
+  - stage:
+    name: build
+    displayName: 打包
+    steps:
+      - step: build@gradle
+        name: build_gradle
+        displayName: Gradle 构建
+        # Forge 1.20.1 必须 JDK 17（Gitee Go 云端容器支持 6/7/8/9/10/11/13/17）。
+        jdkVersion: 17
+        # 这个字段是容器预装的系统 Gradle，最高只到 4.4 —— 用不上也无所谓，
+        # 下面走 ./gradlew，真正生效的是仓库 wrapper 里的 Gradle 8.8。
+        gradleVersion: 4.4
+        commands:
+          - java -version
+          # 仓库从 Windows 开发机推过来，checkout 可能丢可执行位。
+          - chmod +x gradlew
+          # wrapper 默认从 services.gradle.org 取发行包。国内 runner 若卡在这一步，
+          # 把下一行的注释放开换腾讯镜像（文件名与官方一致，只换域名）。
+          # - sed -i 's#https\\://services.gradle.org/distributions#https://mirrors.cloud.tencent.com/gradle#' gradle/wrapper/gradle-wrapper.properties
+          - ./gradlew build cleanJar --no-daemon --stacktrace
+          # 出货门禁：jar 内容 / 资源 / 文档一致性，构建完立刻查（详见工具头部说明）。
+          - python3 tools/check_skyfall.py
+          # 只把剥掉第三方借用内容的 -clean 包放进产物目录；开发包含临时借的 TaCZ
+          # 转录动画，一律不出仓库，所以不能整目录打包。
+          - rm -rf dist && mkdir -p dist && cp build/libs/*-clean.jar dist/ && ls -l dist
+        artifacts:
+          - name: BUILD_ARTIFACT
+            path:
+              - ./dist
+  - stage:
+    name: upload
+    displayName: 上传制品
+    steps:
+      - step: publish@general_artifacts
+        name: publish_general_artifacts
+        displayName: 上传制品
+        dependArtifact: BUILD_ARTIFACT
+        artifactRepository: default
+        artifactName: output
+        dependsOn: build_gradle
+  - stage:
+    name: release
+    displayName: 发布
+    steps:
+      - step: publish@release_artifacts
+        name: publish_release_artifacts
+        displayName: 发布
+        dependArtifact: output
+        artifactRepository: release
+        # Gitee 制品版本号是四位且仓库内唯一，和 mod_version 不同体系：这里是
+        # 首发版本，之后每次发布 Gitee 自动把末位 +1（autoIncrement）。注意
+        # 发布动作会在 Gitee 仓库上打一个 v<四位版本号> 的 Tag，这是平台行为。
+        version: '6.16.1.0'
+        autoIncrement: true
+triggers:
+  push:
+    branches:
+      precise:
+        - main
