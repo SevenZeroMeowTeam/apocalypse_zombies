@@ -93,7 +93,7 @@ public final class SkyWeatherEffects {
      * 不需要槽位强注册。</p>
      */
     private static final ResourceLocation HALO_LOCATION =
-            ResourceLocation.fromNamespaceAndPath(ApocalypseZombies.MOD_ID,
+            new ResourceLocation(ApocalypseZombies.MOD_ID,
                     "textures/environment/halo.png");
 
     /**

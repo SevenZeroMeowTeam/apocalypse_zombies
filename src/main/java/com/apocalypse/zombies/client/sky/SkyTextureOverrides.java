@@ -60,17 +60,18 @@ import java.util.concurrent.Executor;
         bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class SkyTextureOverrides {
 
-    /** 原版 {@code LevelRenderer} 绑的五个槽位，与源码常量逐字相同。 */
+    /** 原版 {@code LevelRenderer} 绑的五个槽位，与源码常量逐字相同。
+     *  两参构造器而非 withDefaultNamespace：网易端运行时没有 1.19.3 的便捷静态（见 RLs）。 */
     static final ResourceLocation VANILLA_SUN =
-            ResourceLocation.withDefaultNamespace("textures/environment/sun.png");
+            new ResourceLocation("minecraft", "textures/environment/sun.png");
     static final ResourceLocation VANILLA_MOON =
-            ResourceLocation.withDefaultNamespace("textures/environment/moon_phases.png");
+            new ResourceLocation("minecraft", "textures/environment/moon_phases.png");
     static final ResourceLocation VANILLA_CLOUDS =
-            ResourceLocation.withDefaultNamespace("textures/environment/clouds.png");
+            new ResourceLocation("minecraft", "textures/environment/clouds.png");
     static final ResourceLocation VANILLA_RAIN =
-            ResourceLocation.withDefaultNamespace("textures/environment/rain.png");
+            new ResourceLocation("minecraft", "textures/environment/rain.png");
     static final ResourceLocation VANILLA_SNOW =
-            ResourceLocation.withDefaultNamespace("textures/environment/snow.png");
+            new ResourceLocation("minecraft", "textures/environment/snow.png");
 
     /** 本模组资产路径（与 jar 内文件一一对应，不进 minecraft 命名空间，所以不怕资源栈顺序）。 */
     private static final ResourceLocation OURS_SUN = modEnv("sun.png");
@@ -95,7 +96,7 @@ public final class SkyTextureOverrides {
     }
 
     private static ResourceLocation modEnv(String file) {
-        return ResourceLocation.fromNamespaceAndPath(ApocalypseZombies.MOD_ID,
+        return new ResourceLocation(ApocalypseZombies.MOD_ID,
                 "textures/environment/" + file);
     }
 
