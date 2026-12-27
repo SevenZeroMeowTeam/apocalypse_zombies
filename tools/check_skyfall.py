@@ -6,6 +6,7 @@
     python tools/check_skyfall.py                 # 查 build/libs 里当前版本的 jar
     python tools/check_skyfall.py --jar <path>    # 查指定 jar
     python tools/check_skyfall.py --skip-art      # 跳过两张贴图门禁（仅调试用）
+    python tools/check_skyfall.py --no-glsl       # 跳过 [9] GLSL 真编译（CI 容器无 GL 上下文）
 
 退出码：0 = 全部通过；1 = 有失败。
 不启游戏、不写工作区（只读 jar 与源码/文档）。
@@ -65,10 +66,11 @@ LANG_KEYS = [
 AUTOPACK_MOBS = [('pale_lily', '苍白百合'), ('midnight_braid', '午夜辫')]
 AUTOPACK_CLIPS = {
     'pale_lily': ['idle', 'walk', 'run', 'swing_hand', 'double_rake', 'lunging_bite', 'overhead_slam'],
-    'midnight_braid': ['idle', 'walk', 'run', 'Portrait', 'swing_hand', 'JabCross', 'FrontKick'],
+    # 6.17.0 起不含 'Portrait'：那是段立绘，结网改用 FrontKick（见 autopack_import.NEED_CLIPS 的说明）
+    'midnight_braid': ['idle', 'walk', 'run', 'swing_hand', 'JabCross', 'FrontKick'],
 }
 
-EXPECTED_CONFIGS = 293   # 6.15.0：神话工具拆不可破坏方块 17 条（276→293，[mythic_tool] 整段）；上一笔：6.14.0 对齐参考包打击演出 1 条（275→276，strike_audio）
+EXPECTED_CONFIGS = 295   # 6.17.0：精英持续光环 2 条（293→295，[specials] 的 elite_aura_*）；上一笔：6.15.0 神话工具拆不可破坏方块 17 条（276→293，[mythic_tool] 整段）
 FAILS = []
 
 
@@ -236,6 +238,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--jar', default=None)
     ap.add_argument('--skip-art', action='store_true')
+    ap.add_argument('--no-glsl', action='store_true',
+                    help='跳过 [9] 的 GLSL 真编译（云端容器无 OpenGL 上下文时用）')
     args = ap.parse_args()
 
     ver = project_version()
@@ -528,7 +532,12 @@ def main():
     # 现在每个出货包都必须在本机真编译一遍，且 uniform 必须在链接后的 program 上查得到。
     glsl = os.path.join(ROOT, 'tools', 'glsl_check.py')
     report(os.path.isfile(glsl), 'GLSL 校验器存在 tools/glsl_check.py')
-    if os.path.isfile(glsl):
+    if args.no_glsl:
+        # Gitee Go 的云端容器没有 OpenGL 上下文（也没有显卡驱动），这一段必挂。
+        # 云端只跳过真编译，静态检查（uniform 名单 + 语法目检）仍在 [9] 之外的段落里跑；
+        # 出货包的 GLSL 真编译由本机门禁负责，两边合起来才是完整的门禁。
+        print('  skip  GLSL 真编译（--no-glsl：容器无 GL 上下文，出货前必须在本机跑一次不带该参数的门禁）')
+    elif os.path.isfile(glsl):
         env = dict(os.environ)
         env['PYTHONIOENCODING'] = 'utf-8'
         try:

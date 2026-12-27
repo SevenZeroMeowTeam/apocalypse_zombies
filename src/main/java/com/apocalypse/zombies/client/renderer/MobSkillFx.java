@@ -91,10 +91,9 @@ public final class MobSkillFx {
         pose.translate(-eye.x, -eye.y, -eye.z);
         Matrix4f matrix = pose.last().pose();
         VertexConsumer quads = buffers.getBuffer(RenderType.debugQuads());
-        VertexConsumer lines = buffers.getBuffer(RenderType.lines());
         float brightness = ClientConfig.MOB_SKILL_FX_BRIGHTNESS.get() / 100.0F;
         double time = (level.getGameTime() + (double) event.getPartialTick()) / 20.0D;
-        FxShapes.Canvas canvas = new FxShapes.Canvas(matrix, quads, lines,
+        FxShapes.Canvas canvas = new FxShapes.Canvas(matrix, quads,
                 (float) right.x, (float) right.y, (float) right.z,
                 (float) up.x, (float) up.y, (float) up.z,
                 (float) look.x, (float) look.y, (float) look.z, true, time);
@@ -102,7 +101,6 @@ public final class MobSkillFx {
             renderMob(canvas, mob, brightness, event.getPartialTick());
         }
         buffers.endBatch(RenderType.debugQuads());
-        buffers.endBatch(RenderType.lines());
         pose.popPose();
     }
 

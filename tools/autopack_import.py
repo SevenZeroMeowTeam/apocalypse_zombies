@@ -51,9 +51,12 @@ MOBS = {
 }
 
 # 动画剪辑 → 技能里承担的那一段。Java 侧按名字播，名字必须与 animation.json 完全一致。
+# 6.17.0：midnight_braid 的 'Portrait' 从表里删了 —— 它是段立绘姿势（全片累计动作量 18，
+# JabCross 是 514），挂在「绯丝结网」上等于施法时站着不动，所以换成 FrontKick。剪辑本身仍
+# 留在 animation.json 里（源包的东西，留着以后做入场/展示），只是不再当技能动作。
 NEED_CLIPS = {
     'pale_lily': ['idle', 'walk', 'run', 'swing_hand', 'double_rake', 'lunging_bite', 'overhead_slam'],
-    'midnight_braid': ['idle', 'walk', 'run', 'Portrait', 'swing_hand', 'JabCross', 'FrontKick'],
+    'midnight_braid': ['idle', 'walk', 'run', 'swing_hand', 'JabCross', 'FrontKick'],
 }
 # 特效挂点：vfx 的 attach 表只认这几根骨骼，缺一根就意味着源包和本包模型不同步。
 NEED_BONES = ['Root', 'AllBody', 'UpBody', 'RightArm', 'RightForeArm', 'RightHandLocator',

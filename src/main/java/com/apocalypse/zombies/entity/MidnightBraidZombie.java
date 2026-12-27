@@ -15,6 +15,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -52,6 +53,10 @@ public class MidnightBraidZombie extends FxEliteZombie {
     private static final double LANCE_HIT_RADIUS = 1.7D;
     private static final double LANCE_DAMAGE = 5.5D;
     private static final int LANCE_COUNT = 7;
+
+    /** 光环时长（tick）：都长于基类的 40t 周期，圈内不断档、出圈 1~1.5s 后自然掉。 */
+    private static final int AURA_ALLY_DURATION = 70;
+    private static final int AURA_FOE_DURATION = 60;
 
     public MidnightBraidZombie(EntityType<? extends Zombie> type, Level level) {
         super(type, level);
@@ -96,16 +101,25 @@ public class MidnightBraidZombie extends FxEliteZombie {
     }
 
     /**
-     * JabCross 原生 22t 对上贯拳的 22t 时长（命中点 10t 正好是出拳那一下）；
-     * Portrait 是段 80t 的立绘姿势，压到 2.2 倍速塞进结网的 34t，双手交叠的展开刚好落在收拍；
-     * FrontKick 播完就定在最后一帧 —— 裁枪是命中之后才落的，收招阶段本来就该保持压枪的姿势。
+     * 速度是拿 {@code animations/midnight_braid.animation.json} 的关键帧插值量出来的（峰值 = 全骨骼
+     * 旋转+位移累计偏差最大的那一帧），目标是让最大动作压在命中点上：
+     * <ul>
+     *   <li>JabCross 原长 22t、峰值在第 64%（14.2t）。贯拳的命中点是 10t → 1.4 倍速（峰值 10.1t，
+     *       整段 15.7t 收在 22t 里）。</li>
+     *   <li>结网改用 FrontKick：原长 20t、峰值 33%（6.7t），0.6 倍速 = 峰值 11.2t，网在第 15t
+     *       落到冻住的锚点，中间那 4t 正好是「甩出去」的飞行距离。原来的 Portrait 是段立绘，
+     *       全片累计动作量只有 18（JabCross 是 514），播起来等于站着不动。</li>
+     *   <li>裁枪阵（命中点 30t）用同一段 JabCross 放慢到 0.47 倍速：峰值 30.2t、整段 47t 收在
+     *       58t 的招式里，剩下的时间交回 idle。快放的直拳和慢放的双手横扫看着是两回事，
+     *       而且中间还隔着一记 FrontKick，不会读成同一个技能。</li>
+     * </ul>
      */
     @Override
     protected String castClip(EliteAbility ability) {
         return switch (ability) {
             case BRAID_JAB -> "JabCross";
-            case BRAID_WEB -> "Portrait";
-            case BRAID_LANCES -> "FrontKick";
+            case BRAID_WEB -> "FrontKick";
+            case BRAID_LANCES -> "JabCross";
             default -> null;
         };
     }
@@ -113,14 +127,14 @@ public class MidnightBraidZombie extends FxEliteZombie {
     @Override
     protected float castSpeed(EliteAbility ability) {
         return switch (ability) {
-            case BRAID_JAB -> 1.0F;
-            case BRAID_WEB -> 2.2F;
-            case BRAID_LANCES -> 1.0F;
+            case BRAID_JAB -> 1.4F;
+            case BRAID_WEB -> 0.6F;
+            case BRAID_LANCES -> 0.47F;
             default -> 1.0F;
         };
     }
 
-    /** 普攻借甩手：0.4s 的一记短拳，比 4s 的立绘姿势合适得多。 */
+    /** 普攻借甩手：原长 8t、峰值 2.5t，命中那一 tick 手上正有动作。 */
     @Override
     protected String meleeClip() {
         return "swing_hand";
@@ -134,6 +148,37 @@ public class MidnightBraidZombie extends FxEliteZombie {
     @Override
     protected String idleClip() {
         return "idle";
+    }
+
+    // ------------------------------------------------------------------ 光环
+
+    /**
+     * 弹匣领域。她和苍白百合分得很开：百合给的是「跑得快 + 挨得打」，她给的是「打得疼 + 有盾」
+     * —— 力量 I + 吸收 I，僵尸跳上来一刀比一刀重，头上还顶着四颗临时的金心。
+     *
+     * <p>给玩家的是虚弱 I + 饥饿 I：近战被砍一半。这个减益是躲得开的 —— 她的半径只有
+     * {@code elite_aura_radius}，被贴住才吃亏，正好对上「贴身才危险」的定位。头上的灰烟取自
+     * 她自己那套枪口烟（{@code POOF}），玩家看见烟就知道自己被压住了。</p>
+     */
+    @Override
+    protected void aura(ServerLevel level, List<Zombie> allies, List<Player> victims) {
+        for (Zombie member : allies) {
+            member.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, AURA_ALLY_DURATION, 0, true, false));
+            member.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, AURA_ALLY_DURATION, 0, true, true));
+            level.sendParticles(ParticleTypes.ELECTRIC_SPARK,
+                    member.getX(), member.getEyeY() + 0.35D, member.getZ(),
+                    2, 0.28D, 0.2D, 0.28D, 0.0D);
+        }
+        for (Player player : victims) {
+            player.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, AURA_FOE_DURATION, 0, true, true));
+            player.addEffect(new MobEffectInstance(MobEffects.HUNGER, AURA_FOE_DURATION, 0, true, false));
+            level.sendParticles(ParticleTypes.POOF,
+                    player.getX(), player.getEyeY() + 0.2D, player.getZ(),
+                    2, 0.3D, 0.22D, 0.3D, 0.02D);
+        }
+        level.sendParticles(ParticleTypes.ELECTRIC_SPARK,
+                this.getX(), this.getY() + 1.1D, this.getZ(),
+                5, 0.5D, 0.3D, 0.5D, 0.0D);
     }
 
     // ------------------------------------------------------------------ 技能

@@ -157,6 +157,14 @@ public final class Config {
     public static final ForgeConfigSpec.IntValue ELITE_HORDE_FROM_WAVE;
     /** Hard cap on how many elites a single siege wave may bring. */
     public static final ForgeConfigSpec.IntValue ELITE_HORDE_MAX_PER_WAVE;
+    /**
+     * 苍白百合 / 午夜辫的持续光环总开关：半径内的僵尸吃增益、玩家吃减益，每 2 秒铺一次。
+     *
+     * <p>关掉只去掉「她站着就在给全队上 buff」这一层，三招本身照放。</p>
+     */
+    public static final ForgeConfigSpec.BooleanValue ELITE_AURA_ENABLED;
+    /** Radius in blocks of that passive aura (see {@link #ELITE_AURA_ENABLED}). */
+    public static final ForgeConfigSpec.IntValue ELITE_AURA_RADIUS;
 
     // ---- Siege zombies（攻城僵尸：拆墙 / 叠柱 / 搭桥）----
     /** 攻城僵尸的自然生成开关（走 {@code SiegeSpawnBiomeModifier}）。 */
@@ -845,6 +853,16 @@ public final class Config {
                 .defineInRange("elite_horde_from_wave", 2, 0, 12);
         ELITE_HORDE_MAX_PER_WAVE = b.comment("Cap on elites per wave; later waves bring more until this caps out.")
                 .defineInRange("elite_horde_max_per_wave", 3, 0, 12);
+        ELITE_AURA_ENABLED = b.comment("Passive aura of the two female elites (pale lily / midnight braid).",
+                        "Every 2 seconds the zombies inside the radius get a buff (speed + resistance, or",
+                        "strength + absorption) and the players inside it get a debuff (slowness + mining",
+                        "fatigue, or weakness + hunger). It runs whether or not she is casting.",
+                        "Turning it off leaves the three skills alone; it only removes the standing aura.")
+                .define("elite_aura_enabled", true);
+        ELITE_AURA_RADIUS = b.comment("How many blocks around each of them that aura reaches.",
+                        "Deliberately shorter than their follow range: the aura is the reason to kill her",
+                        "first, not a way for her to power up the whole horde from the far side of the map.")
+                .defineInRange("elite_aura_radius", 12, 2, 32);
         b.pop();
 
         b.comment("Siege zombies: they demolish walls, pillar up to raised targets and bridge gaps.",

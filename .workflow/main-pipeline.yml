@@ -32,7 +32,11 @@ stages:
           # - sed -i 's#https\\://services.gradle.org/distributions#https://mirrors.cloud.tencent.com/gradle#' gradle/wrapper/gradle-wrapper.properties
           - ./gradlew build cleanJar --no-daemon --stacktrace
           # 出货门禁：jar 内容 / 资源 / 文档一致性，构建完立刻查（详见工具头部说明）。
-          - python3 tools/check_skyfall.py
+          # --no-glsl 是必须的：门禁 [9] 那段要真开一个 OpenGL 3.3 上下文才能编译 shader，
+          # 云端容器没有显卡驱动，那一步只会假红。shader 的 uniform 声明检查（纯静态那段）
+          # 照样跑，真编译仍由本机出货门禁兜底。
+          # 容器里解释器可能叫 python3 也可能叫 python，取第一个存在的。
+          - PY="$(command -v python3 || command -v python)"; echo "python = $PY"; "$PY" tools/check_skyfall.py --no-glsl
           # 只把剥掉第三方借用内容的 -clean 包放进产物目录；开发包含临时借的 TaCZ
           # 转录动画，一律不出仓库，所以不能整目录打包。
           - rm -rf dist && mkdir -p dist && cp build/libs/*-clean.jar dist/ && ls -l dist
@@ -63,7 +67,7 @@ stages:
         # Gitee 制品版本号是四位且仓库内唯一，和 mod_version 不同体系：这里是
         # 首发版本，之后每次发布 Gitee 自动把末位 +1（autoIncrement）。注意
         # 发布动作会在 Gitee 仓库上打一个 v<四位版本号> 的 Tag，这是平台行为。
-        version: '6.16.1.0'
+        version: '6.17.0.0'
         autoIncrement: true
 triggers:
   push:
