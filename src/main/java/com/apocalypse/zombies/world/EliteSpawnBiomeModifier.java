@@ -17,7 +17,7 @@ import net.minecraftforge.common.world.MobSpawnSettingsBuilder;
 import net.minecraftforge.common.world.ModifiableBiomeInfo;
 
 /**
- * 把六只精英加进主世界的怪物刷新池。
+ * 把精英怪加进主世界的怪物刷新池。
  *
  * <p>没有直接用 Forge 自带的 {@code forge:add_spawns}：它的权重写死在数据包 JSON 里，改个数字要重载数据包。
  * 这里权重现读 {@link Config}，服主在 config 里就能调稀有度，或者整只关掉自然生成。</p>
@@ -46,6 +46,9 @@ public record EliteSpawnBiomeModifier(HolderSet<Biome> biomes) implements BiomeM
         spawns.addSpawn(MobCategory.MONSTER, spawn(ModEntities.CORRODER.get(), weight));
         spawns.addSpawn(MobCategory.MONSTER, spawn(ModEntities.MARKSMAN.get(), weight));
         spawns.addSpawn(MobCategory.MONSTER, spawn(ModEntities.BRIDE.get(), weight));
+        // 6.16.0：两只带技能特效的女僵尸也进精英池（同一套权重，服主用 elite_spawn_weight 一起调）
+        spawns.addSpawn(MobCategory.MONSTER, spawn(ModEntities.PALE_LILY.get(), weight));
+        spawns.addSpawn(MobCategory.MONSTER, spawn(ModEntities.MIDNIGHT_BRAID.get(), weight));
         int soldierWeight = Config.SOLDIER_SPAWN_WEIGHT.get();
         if (soldierWeight > 0) {
             spawns.addSpawn(MobCategory.MONSTER, spawn(ModEntities.SOLDIER.get(), soldierWeight));

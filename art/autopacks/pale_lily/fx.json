@@ -1,0 +1,658 @@
+{
+ "mob": "pale_lily",
+ "cn_name": "苍白百合",
+ "source": {
+  "model_zip_md5": "98ee6b3854d73ae4418a378e74fd4bec",
+  "fx_zip_md5": "6e0312f9870bb5f6e76976b5427c284a",
+  "vfx_id": "fx003de342caa4efed9995",
+  "vfx_seed": 196131798,
+  "runtime": "field-r4.3.1",
+  "format": "automods-field-asset-1",
+  "target": "java-26.4-fabric",
+  "anchor": "stage",
+  "duration": 4.1,
+  "title": "攻击特效·交叉爪击、飞刃齐射、百",
+  "binding": {
+   "at": "surface",
+   "axis": false,
+   "event": "manual",
+   "filter": "any",
+   "fixture": "garden",
+   "hold": false,
+   "loop": false,
+   "offset": 0,
+   "range": 48,
+   "reach": 4,
+   "scale": 1
+  },
+  "ceiling": {
+   "field": 5,
+   "mesh": 2284,
+   "ops": 459954,
+   "sprite": 2129,
+   "surface": 830
+  }
+ },
+ "attach": {
+  "model": "pale_lily",
+  "animation": "double_rake",
+  "start": 0.2,
+  "speed": 1.0,
+  "attach": {
+   "leftGlow": "LeftHandLocator",
+   "leftTalons": "LeftHandLocator",
+   "rightGlow": "RightHandLocator",
+   "rightTalons": "RightHandLocator"
+  }
+ },
+ "layers": [
+  {
+   "id": "rightGlow",
+   "kind": "halo",
+   "mode": 0,
+   "count": 28,
+   "colors": [
+    16773593,
+    16722014
+   ],
+   "step": 1,
+   "ground": false,
+   "moving": false,
+   "name": "右手绯红蓄光",
+   "bone": "RightHandLocator",
+   "ops": 172
+  },
+  {
+   "id": "leftGlow",
+   "kind": "halo",
+   "mode": 0,
+   "count": 28,
+   "colors": [
+    16774626,
+    16726397
+   ],
+   "step": 1,
+   "ground": false,
+   "moving": false,
+   "name": "左手玫红蓄光",
+   "bone": "LeftHandLocator",
+   "ops": 176
+  },
+  {
+   "id": "rightTalons",
+   "kind": "quad",
+   "mode": 0,
+   "count": 6,
+   "colors": [
+    16775645,
+    16732797
+   ],
+   "step": 1,
+   "ground": false,
+   "moving": false,
+   "name": "右手三枚光爪",
+   "bone": "RightHandLocator",
+   "ops": 228
+  },
+  {
+   "id": "leftTalons",
+   "kind": "quad",
+   "mode": 0,
+   "count": 6,
+   "colors": [
+    16775645,
+    16732797
+   ],
+   "step": 1,
+   "ground": false,
+   "moving": false,
+   "name": "左手三枚光爪",
+   "bone": "LeftHandLocator",
+   "ops": 228
+  },
+  {
+   "id": "crossRake",
+   "kind": "quad",
+   "mode": 0,
+   "count": 288,
+   "colors": [
+    16063320,
+    16776676
+   ],
+   "step": 1,
+   "ground": false,
+   "moving": false,
+   "name": "六道交错弧形爪刃",
+   "bone": null,
+   "ops": 636
+  },
+  {
+   "id": "rakeAura",
+   "kind": "halo",
+   "mode": 0,
+   "count": 216,
+   "colors": [
+    16720475,
+    16756669
+   ],
+   "step": 1,
+   "ground": false,
+   "moving": false,
+   "name": "爪痕流动辉光",
+   "bone": null,
+   "ops": 380
+  },
+  {
+   "id": "rakeSparks",
+   "kind": "point",
+   "mode": 0,
+   "count": 156,
+   "colors": [
+    16775113,
+    16729723
+   ],
+   "step": 1,
+   "ground": false,
+   "moving": false,
+   "name": "刀口飞散星火",
+   "bone": null,
+   "ops": 288
+  },
+  {
+   "id": "crossFlash",
+   "kind": "halo",
+   "mode": 0,
+   "count": 12,
+   "colors": [
+    16775377,
+    16724589
+   ],
+   "step": 1,
+   "ground": false,
+   "moving": false,
+   "name": "交叉命中闪光",
+   "bone": null,
+   "ops": 128
+  },
+  {
+   "id": "bladeFan",
+   "kind": "quad",
+   "mode": 0,
+   "count": 112,
+   "colors": [
+    16776696,
+    16725628
+   ],
+   "step": 2,
+   "ground": false,
+   "moving": false,
+   "name": "七枚大型粉白晶刃",
+   "bone": null,
+   "ops": 776
+  },
+  {
+   "id": "bladeFlare",
+   "kind": "halo",
+   "mode": 0,
+   "count": 49,
+   "colors": [
+    16775659,
+    16725630
+   ],
+   "step": 2,
+   "ground": false,
+   "moving": false,
+   "name": "粉白晶刃蓄能辉光",
+   "bone": null,
+   "ops": 508
+  },
+  {
+   "id": "bladeTips",
+   "kind": "halo",
+   "mode": 0,
+   "count": 21,
+   "colors": [
+    16777215,
+    16745141
+   ],
+   "step": 2,
+   "ground": false,
+   "moving": false,
+   "name": "七刃锋尖闪芒",
+   "bone": null,
+   "ops": 544
+  },
+  {
+   "id": "bladeRibbons",
+   "kind": "quad",
+   "mode": 0,
+   "count": 28,
+   "colors": [
+    16718952,
+    16774391
+   ],
+   "step": 2,
+   "ground": false,
+   "moving": false,
+   "name": "细长玫红穿刺光轨",
+   "bone": null,
+   "ops": 508
+  },
+  {
+   "id": "bladeTrails",
+   "kind": "halo",
+   "mode": 0,
+   "count": 336,
+   "colors": [
+    16760537,
+    16716379
+   ],
+   "step": 2,
+   "ground": false,
+   "moving": false,
+   "name": "玫红疾射发光拖尾",
+   "bone": null,
+   "ops": 444
+  },
+  {
+   "id": "bladeDust",
+   "kind": "point",
+   "mode": 0,
+   "count": 147,
+   "colors": [
+    16775647,
+    16732299
+   ],
+   "step": 2,
+   "ground": false,
+   "moving": false,
+   "name": "疾射轨迹碎光",
+   "bone": null,
+   "ops": 316
+  },
+  {
+   "id": "bladeHit",
+   "kind": "halo",
+   "mode": 0,
+   "count": 98,
+   "colors": [
+    16776167,
+    16721770
+   ],
+   "step": 2,
+   "ground": false,
+   "moving": false,
+   "name": "七重粉白命中闪光",
+   "bone": null,
+   "ops": 276
+  },
+  {
+   "id": "bladeImpactRays",
+   "kind": "quad",
+   "mode": 0,
+   "count": 56,
+   "colors": [
+    16776153,
+    16737694
+   ],
+   "step": 2,
+   "ground": false,
+   "moving": false,
+   "name": "落刃放射命中星芒",
+   "bone": null,
+   "ops": 348
+  },
+  {
+   "id": "sealLenses",
+   "kind": "field",
+   "mode": 13,
+   "count": 2,
+   "colors": [
+    16731523,
+    16770986
+   ],
+   "step": 3,
+   "ground": true,
+   "moving": false,
+   "name": "双层花阵光环",
+   "bone": null,
+   "ops": 132
+  },
+  {
+   "id": "flowerSeal",
+   "kind": "quad",
+   "mode": 0,
+   "count": 180,
+   "colors": [
+    16729978,
+    16773305
+   ],
+   "step": 3,
+   "ground": true,
+   "moving": false,
+   "name": "六瓣绯金花纹",
+   "bone": null,
+   "ops": 260
+  },
+  {
+   "id": "sealTicks",
+   "kind": "quad",
+   "mode": 0,
+   "count": 72,
+   "colors": [
+    16743315,
+    16773826
+   ],
+   "step": 3,
+   "ground": true,
+   "moving": false,
+   "name": "花阵金色刻度",
+   "bone": null,
+   "ops": 224
+  },
+  {
+   "id": "sealInflow",
+   "kind": "halo",
+   "mode": 0,
+   "count": 132,
+   "colors": [
+    16724593,
+    16773826
+   ],
+   "step": 3,
+   "ground": false,
+   "moving": false,
+   "name": "花阵回旋聚能",
+   "bone": null,
+   "ops": 184
+  },
+  {
+   "id": "burstCore",
+   "kind": "halo",
+   "mode": 0,
+   "count": 36,
+   "colors": [
+    16776151,
+    16730742
+   ],
+   "step": 3,
+   "ground": false,
+   "moving": false,
+   "name": "花心爆发闪白",
+   "bone": null,
+   "ops": 176
+  },
+  {
+   "id": "burstPillars",
+   "kind": "field",
+   "mode": 12,
+   "count": 3,
+   "colors": [
+    16775108,
+    16734345
+   ],
+   "step": 3,
+   "ground": false,
+   "moving": false,
+   "name": "花心贯穿光芒",
+   "bone": null,
+   "ops": 176
+  },
+  {
+   "id": "blastRing",
+   "kind": "quad",
+   "mode": 0,
+   "count": 192,
+   "colors": [
+    16730486,
+    16774341
+   ],
+   "step": 3,
+   "ground": true,
+   "moving": false,
+   "name": "双重扩散冲击刃",
+   "bone": null,
+   "ops": 260
+  },
+  {
+   "id": "blastFoam",
+   "kind": "halo",
+   "mode": 0,
+   "count": 144,
+   "colors": [
+    16725875,
+    16768672
+   ],
+   "step": 3,
+   "ground": false,
+   "moving": false,
+   "name": "冲击波碎光",
+   "bone": null,
+   "ops": 220
+  },
+  {
+   "id": "crystalLily",
+   "kind": "quad",
+   "mode": 0,
+   "count": 432,
+   "colors": [
+    15278178,
+    16775397
+   ],
+   "step": 4,
+   "ground": false,
+   "moving": false,
+   "name": "十二瓣立体晶花",
+   "bone": null,
+   "ops": 768
+  },
+  {
+   "id": "lilyEdges",
+   "kind": "quad",
+   "mode": 0,
+   "count": 216,
+   "colors": [
+    16751250,
+    16777180
+   ],
+   "step": 4,
+   "ground": false,
+   "moving": false,
+   "name": "花瓣金白锋线",
+   "bone": null,
+   "ops": 696
+  },
+  {
+   "id": "stamen",
+   "kind": "quad",
+   "mode": 0,
+   "count": 12,
+   "colors": [
+    16749650,
+    16775087
+   ],
+   "step": 4,
+   "ground": false,
+   "moving": false,
+   "name": "六束金色花蕊",
+   "bone": null,
+   "ops": 276
+  },
+  {
+   "id": "goldAnthers",
+   "kind": "quad",
+   "mode": 0,
+   "count": 24,
+   "colors": [
+    16754494,
+    16777164
+   ],
+   "step": 4,
+   "ground": false,
+   "moving": false,
+   "name": "花蕊金色晶尖",
+   "bone": null,
+   "ops": 280
+  },
+  {
+   "id": "pollenGlow",
+   "kind": "halo",
+   "mode": 0,
+   "count": 18,
+   "colors": [
+    16774570,
+    16750908
+   ],
+   "step": 4,
+   "ground": false,
+   "moving": false,
+   "name": "花蕊微光",
+   "bone": null,
+   "ops": 228
+  },
+  {
+   "id": "burstThorns",
+   "kind": "quad",
+   "mode": 0,
+   "count": 72,
+   "colors": [
+    16724586,
+    16771005
+   ],
+   "step": 4,
+   "ground": false,
+   "moving": false,
+   "name": "花下放射晶刺",
+   "bone": null,
+   "ops": 364
+  },
+  {
+   "id": "flyingPetals",
+   "kind": "quad",
+   "mode": 0,
+   "count": 96,
+   "colors": [
+    16728180,
+    16773848
+   ],
+   "step": 4,
+   "ground": false,
+   "moving": false,
+   "name": "飘散的晶花碎瓣",
+   "bone": null,
+   "ops": 504
+  },
+  {
+   "id": "flowerEmbers",
+   "kind": "point",
+   "mode": 0,
+   "count": 260,
+   "colors": [
+    16773290,
+    16741792
+   ],
+   "step": 4,
+   "ground": false,
+   "moving": false,
+   "name": "金色花粉余韵",
+   "bone": null,
+   "ops": 228
+  },
+  {
+   "id": "finalShockRing",
+   "kind": "quad",
+   "mode": 0,
+   "count": 384,
+   "colors": [
+    16717676,
+    16775625
+   ],
+   "step": 5,
+   "ground": true,
+   "moving": false,
+   "name": "三重粉金锐锋冲击环",
+   "bone": null,
+   "ops": 420
+  },
+  {
+   "id": "finalShockGlow",
+   "kind": "halo",
+   "mode": 0,
+   "count": 256,
+   "colors": [
+    16716891,
+    16756854
+   ],
+   "step": 5,
+   "ground": false,
+   "moving": false,
+   "name": "锐锋内侧玫红辉光",
+   "bone": null,
+   "ops": 284
+  },
+  {
+   "id": "finalShockShards",
+   "kind": "quad",
+   "mode": 0,
+   "count": 60,
+   "colors": [
+    16726137,
+    16776407
+   ],
+   "step": 5,
+   "ground": false,
+   "moving": false,
+   "name": "外沿高速放射晶芒",
+   "bone": null,
+   "ops": 396
+  },
+  {
+   "id": "lilyNova",
+   "kind": "quad",
+   "mode": 0,
+   "count": 48,
+   "colors": [
+    16725625,
+    16775893
+   ],
+   "step": 5,
+   "ground": false,
+   "moving": false,
+   "name": "花心爆裂放射晶锋",
+   "bone": null,
+   "ops": 460
+  },
+  {
+   "id": "novaFlash",
+   "kind": "halo",
+   "mode": 0,
+   "count": 24,
+   "colors": [
+    16776674,
+    16729722
+   ],
+   "step": 5,
+   "ground": false,
+   "moving": false,
+   "name": "绽爆瞬间金白闪光",
+   "bone": null,
+   "ops": 184
+  },
+  {
+   "id": "novaSparks",
+   "kind": "point",
+   "mode": 0,
+   "count": 168,
+   "colors": [
+    16776131,
+    16732813
+   ],
+   "step": 5,
+   "ground": false,
+   "moving": false,
+   "name": "高速扩散金粉星屑",
+   "bone": null,
+   "ops": 272
+  }
+ ]
+}

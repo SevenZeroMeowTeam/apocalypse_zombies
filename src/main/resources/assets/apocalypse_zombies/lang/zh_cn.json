@@ -223,5 +223,9 @@
   "hud.apocalypse_zombies.fell_count_capped": "会砍倒 %s 格（已到上限）",
   "entity.apocalypse_zombies.silver_bell": "银铃",
   "item.apocalypse_zombies.silver_bell_spawn_egg": "银铃刷怪蛋",
+  "item.apocalypse_zombies.midnight_braid_spawn_egg": "午夜辫刷怪蛋",
+  "entity.apocalypse_zombies.midnight_braid": "午夜辫",
+  "item.apocalypse_zombies.pale_lily_spawn_egg": "苍白百合刷怪蛋",
+  "entity.apocalypse_zombies.pale_lily": "苍白百合",
   "silver_bell.gift.cooling": "银铃还在准备补给，%s 秒后再来。"
 }

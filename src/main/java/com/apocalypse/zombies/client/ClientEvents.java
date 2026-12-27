@@ -510,6 +510,7 @@ public final class ClientEvents {
         com.apocalypse.zombies.client.renderer.OrbitSpacePass.render(event); // v6.0：全屏 raymarch 太空全景
         com.apocalypse.zombies.client.renderer.OrbitalBeam.render(event);    // v5.1：实体光柱（移植 star_beam）
         com.apocalypse.zombies.client.renderer.OrbitalGunStage.render(event); // v5.2：轨道炮特写（移植 star_gun）
+        com.apocalypse.zombies.client.renderer.MobSkillFx.render(event); // v6.16.0：女僵尸技能特效的世界挂点层
         MoonEvent moon = ClientMoonState.getMoonEvent();
         if (!moon.isActive()) {
             return;

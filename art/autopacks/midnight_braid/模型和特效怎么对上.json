@@ -1,0 +1,14 @@
+{
+ "model": "Midnight_Braid",
+ "animation": "swing_hand",
+ "start": 3.64,
+ "speed": 0.32,
+ "attach": {
+  "castOrbit": "RightHandLocator",
+  "castPalm": "RightHandLocator",
+  "leftFist": "LeftHandLocator",
+  "rightFist": "RightHandLocator",
+  "silkLeft": "LeftHandLocator",
+  "silkRight": "RightHandLocator"
+ }
+}

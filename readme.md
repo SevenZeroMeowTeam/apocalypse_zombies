@@ -5,7 +5,7 @@ Forge 1.20.1 的末日僵尸模组。僵尸按全局等级与尸潮波次逐阶�
 
 | | |
 |---|---|
-| **当前版本** | `6.15.0` |
+| **当前版本** | `6.16.0` |
 | **Minecraft** | 1.20.1 |
 | **Forge** | 47.4.0+（开发机运行实例 47.4.27） |
 | **GeckoLib** | 4.8.4 —— **硬依赖**（`mandatory=true`），由玩家自行安装，本模组不捆绑 |
@@ -310,6 +310,40 @@ cp build/libs/apocalypse_zombies-<ver>.jar \
 ---
 
 ## 更新日志
+
+### 6.16.0 — 2026-12-27
+
+**两只 GeckoLib 女僵尸入库：苍白百合与午夜辫，各带一套三技能与 78 层特效。**
+
+模型与特效都是 AutoMods 出的包（两份 `-geckolib` 模型包 + 两份 `_特效-V1` 包）。它们的
+`*.vfx.json` 里那串 `code` 是 AutoMods 自己的预览运行时（`field-r4.3.1` / `prism-field-1`，
+target `java-26.4-fabric`）的算子流，1.20.1 里没有任何东西能读它 —— 所以这次入库的是
+**翻译而不是拷贝**：台账抽成 `art/autopacks/<mob>/fx.json`，Java 侧按台账重写图元，
+`python -I tools/autopack_import.py --check` 逐条核对图层 id、数量、两个配色、拍号与骨骼挂点。
+
+- **两只怪的分工**：苍白百合（62 血 / 0.30 速）打贴脸与中距——交叉爪击 ±70°、飞刃七枚 ±26°、
+  百花绽爆在冻结的落点铺 4.4 格法阵；午夜辫（70 血 / 0.28 速）单击更重、前摇更长——苍蓝贯拳带
+  5 秒火并往后岔一道贯穿弧电、绯丝结网收网拽人 + 4 级减速、星陨裁枪落 7 柄枪（中心 + 六边环）。
+  伤害刻意压在 `BrideZombie` 之下：她们是随尸潮出场的精英，不是 Boss。
+- **TARGET 锚点起手即冻结**（`OPTIONAL_BLOCK_POS`，原版潜影贝同款序列化器）：法阵、蛛网、枪阵
+  落在「起手时那个位置」而不是逐帧跟随，靠走位躲开地板技才是有效操作。服务端结算与客户端特效
+  读同一个坐标，不会出现「没打到却炸了」。
+- **特效分两条渲染路径**：挂骨骼的（掌心蓄光、胸口辉光、爪痕）走 `SkillFxLayer`，
+  在 GeckoLib 的 `renderForBone` 里画——那已经是骨骼局部空间、1 单位 = 1 格，所以表里的尺寸
+  直接可用；挂世界的（地面法阵、冲击环、飞刃轨迹、光柱）走 `MobSkillFx`，画在
+  `AFTER_TRANSLUCENT_BLOCKS`。两条都用 `RenderType.debugQuads()` + `lines()`，和轨道打击那套
+  同一管线：不用自定义 shader、不用贴图，在这台摩尔线程 MTT S70 + Embeddium 上已经验证过。
+- **`count` 当密度而不是实例数**：源包一层给到两三百个面片，逐帧画满不值钱的是显卡、值钱的是
+  帧率，所以每枚图元把台账的 `count` 折算成分段数/点位数（上限几十），层与层之间的疏密关系保留。
+- **动画对不上时长就用控制器速度**：`double_rake` 原生 19 tick 刚好等于爪击时长；`swing_hand`
+  0.38 s 放慢到 0.35 倍把甩手落到第 11 tick；`overhead_slam` 放慢到 0.47 倍让下砸落在百花阵的
+  引爆点（第 30 tick）；`Portrait` 是段 4 秒的立绘姿势，压到 2.2 倍速塞进结网的 34 tick。
+- **配置**（`config/apocalypse_zombies-client.toml` 新增 `mob_skill_fx` 段，纯客户端、不影响服务端）：
+  `skill_fx`（总开关）、`bone_layers`（只关骨骼层，地面法阵照旧）、`brightness_percent`（20~200，
+  只缩放 alpha 不动色相）。
+- **入库脚本**：两份源导出的几何体都叫 `geometry.v2`、文件都叫 `v2.geo.json`，直接拷进去会撞名，
+  所以 `tools/autopack_import.py` 统一按生物改名并重写 `description.identifier`；`--check` 已接进
+  `tools/check_skyfall.py` 作为出货门禁。
 
 ### 6.15.0 — 2026-12-26
 

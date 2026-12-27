@@ -83,6 +83,18 @@ public final class ClientConfig {
     /** 其它模组的英文词条自动补中文（实现见 {@link AutoLangPatch}）。 */
     public static final ForgeConfigSpec.BooleanValue AUTO_TRANSLATE_MOD_LANG;
 
+    // v6.16.0：GeckoLib 女僵尸（苍白百合 / 午夜辫）的技能特效，纯客户端显示。
+    /** 技能特效总开关：关掉 = 两只女僵尸只播动作、不放任何特效层。 */
+    public static final ForgeConfigSpec.BooleanValue MOB_SKILL_FX;
+    /**
+     * 骨骼挂点层（掌心、胸口那几团辉光与爪痕）。它们跟着骨骼矩阵走，
+     * 在部分整合包的模型替换或低版本 GeckoLib 上最容易出问题，所以单独可关；
+     * 关掉后地面法阵、冲击环、飞刃轨迹照旧。
+     */
+    public static final ForgeConfigSpec.BooleanValue MOB_SKILL_FX_BONE;
+    /** 特效亮度（百分比，20~200）。100 = 按源包配色原样画，只缩放 alpha，不动颜色。 */
+    public static final ForgeConfigSpec.IntValue MOB_SKILL_FX_BRIGHTNESS;
+
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
         builder.comment("Client-only presentation options (never synced, never affect the server).")
@@ -170,6 +182,27 @@ public final class ClientConfig {
                         "name we could not compose with full confidence simply stays English (no invented",
                         "names). Client-side display only; needs the game language to be zh_cn / zh_tw.")
                 .define("auto_translate_mod_lang", true);
+        builder.pop();
+
+        // v6.16.0：两只 GeckoLib 女僵尸的技能特效（实现见 client/renderer/{SkillFxLayer, MobSkillFx}）。
+        builder.comment("Skill effects of the two GeckoLib girl zombies (pale lily / midnight braid),",
+                        "client-only presentation (v6.16.0).")
+                .push("mob_skill_fx");
+        MOB_SKILL_FX = builder
+                .comment("Master switch for the skill effects: bone-anchored glows, ground seals, claw",
+                        "arcs, impact rings and lance fields. False = the two mobs still play their",
+                        "attack animations, just no drawn effects. Damage and AI are unaffected either way.")
+                .define("skill_fx", true);
+        MOB_SKILL_FX_BONE = builder
+                .comment("Bone-anchored layers (palm glow, chest flare, claw marks). They ride the",
+                        "GeckoLib bone matrices, so they are the part most likely to look wrong with a",
+                        "replaced model. False keeps every world-anchored layer (seals, rings, blades).",
+                        "Needs skill_fx.")
+                .define("bone_layers", true);
+        MOB_SKILL_FX_BRIGHTNESS = builder
+                .comment("Effect brightness in percent (20-200). 100 = the colours from the source",
+                        "pack as-is; only the alpha is scaled, never the hue. Needs skill_fx.")
+                .defineInRange("brightness_percent", 100, 20, 200);
         builder.pop();
         SPEC = builder.build();
     }

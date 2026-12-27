@@ -223,5 +223,9 @@
   "hud.apocalypse_zombies.fell_count_capped": "Felling: %s blocks (at cap)",
   "entity.apocalypse_zombies.silver_bell": "Silver Bell",
   "item.apocalypse_zombies.silver_bell_spawn_egg": "Silver Bell Spawn Egg",
+  "item.apocalypse_zombies.midnight_braid_spawn_egg": "Midnight Braid Spawn Egg",
+  "entity.apocalypse_zombies.midnight_braid": "Midnight Braid",
+  "item.apocalypse_zombies.pale_lily_spawn_egg": "Pale Lily Spawn Egg",
+  "entity.apocalypse_zombies.pale_lily": "Pale Lily",
   "silver_bell.gift.cooling": "Silver Bell is still preparing supplies - come back in %s seconds."
 }

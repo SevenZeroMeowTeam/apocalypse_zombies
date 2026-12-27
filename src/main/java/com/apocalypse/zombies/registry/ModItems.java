@@ -149,6 +149,16 @@ public final class ModItems {
             ITEMS.register("silver_bell_spawn_egg", () -> new ForgeSpawnEggItem(
                     ModEntities.SILVER_BELL, 0xE4EAF2, 0x33436B, new Item.Properties()));
 
+    /** 苍白百合：苍白发色 + 绯红爪痕。 */
+    public static final RegistryObject<Item> PALE_LILY_SPAWN_EGG =
+            ITEMS.register("pale_lily_spawn_egg", () -> new ForgeSpawnEggItem(
+                    ModEntities.PALE_LILY, 0xF2E9F2, 0xE23A72, new Item.Properties()));
+
+    /** 午夜辫：墨蓝发色 + 星金符色。 */
+    public static final RegistryObject<Item> MIDNIGHT_BRAID_SPAWN_EGG =
+            ITEMS.register("midnight_braid_spawn_egg", () -> new ForgeSpawnEggItem(
+                    ModEntities.MIDNIGHT_BRAID, 0x2B2340, 0xF0C46A, new Item.Properties()));
+
     /**
      * 爱心币：猫耳娘交易系统的通货。
      *
@@ -355,6 +365,8 @@ public final class ModItems {
             event.accept(SILVER_BELL_SPAWN_EGG);
             event.accept(SIEGE_ZOMBIE_SPAWN_EGG);
             event.accept(BOMBER_SPAWN_EGG);
+            event.accept(PALE_LILY_SPAWN_EGG);
+            event.accept(MIDNIGHT_BRAID_SPAWN_EGG);
         }
         if (event.getTabKey() == CreativeModeTabs.BUILDING_BLOCKS) {
             // 尸壤块：机制方块，放在建筑页最后，玩家拆下来也能自己铺

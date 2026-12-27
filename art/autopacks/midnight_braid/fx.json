@@ -1,0 +1,692 @@
+{
+ "mob": "midnight_braid",
+ "cn_name": "午夜辫",
+ "source": {
+  "model_zip_md5": "43a4315aa677a421e69de0cf0ec0a33f",
+  "fx_zip_md5": "94362ce5392c0ae8c7bace62d7d8a9a6",
+  "vfx_id": "fx0c2aa6ef3f254c5e8e13",
+  "vfx_seed": 177010888,
+  "runtime": "field-r4.3.1",
+  "format": "automods-field-asset-1",
+  "target": "java-26.4-fabric",
+  "anchor": "stage",
+  "duration": 6.4,
+  "title": "多套攻击特效及技能",
+  "binding": {
+   "at": "surface",
+   "axis": false,
+   "event": "manual",
+   "filter": "any",
+   "fixture": "garden",
+   "hold": false,
+   "loop": false,
+   "offset": 0,
+   "range": 48,
+   "reach": 4,
+   "scale": 1
+  },
+  "ceiling": {
+   "field": 12,
+   "mesh": 2272,
+   "ops": 482770,
+   "sprite": 2108,
+   "surface": 802
+  }
+ },
+ "attach": {
+  "model": "Midnight_Braid",
+  "animation": "swing_hand",
+  "start": 3.64,
+  "speed": 0.32,
+  "attach": {
+   "castOrbit": "RightHandLocator",
+   "castPalm": "RightHandLocator",
+   "leftFist": "LeftHandLocator",
+   "rightFist": "RightHandLocator",
+   "silkLeft": "LeftHandLocator",
+   "silkRight": "RightHandLocator"
+  }
+ },
+ "layers": [
+  {
+   "id": "leftFist",
+   "kind": "halo",
+   "mode": 0,
+   "count": 48,
+   "colors": [
+    15073279,
+    1478399
+   ],
+   "step": 1,
+   "ground": false,
+   "moving": false,
+   "name": "左拳苍蓝蓄电",
+   "bone": "LeftHandLocator",
+   "ops": 204
+  },
+  {
+   "id": "rightFist",
+   "kind": "halo",
+   "mode": 0,
+   "count": 48,
+   "colors": [
+    16056319,
+    5403135
+   ],
+   "step": 1,
+   "ground": false,
+   "moving": false,
+   "name": "右拳雷光蓄力",
+   "bone": "RightHandLocator",
+   "ops": 184
+  },
+  {
+   "id": "punchHelix",
+   "kind": "halo",
+   "mode": 0,
+   "count": 160,
+   "colors": [
+    12255231,
+    1604351
+   ],
+   "step": 1,
+   "ground": false,
+   "moving": false,
+   "name": "双拳螺旋气劲",
+   "bone": null,
+   "ops": 304
+  },
+  {
+   "id": "lightning",
+   "kind": "quad",
+   "mode": 0,
+   "count": 80,
+   "colors": [
+    15794175,
+    5950463
+   ],
+   "step": 1,
+   "ground": false,
+   "moving": false,
+   "name": "贯穿雷电折线",
+   "bone": null,
+   "ops": 416
+  },
+  {
+   "id": "punchWave",
+   "kind": "field",
+   "mode": 13,
+   "count": 2,
+   "colors": [
+    10289151,
+    5470975
+   ],
+   "step": 1,
+   "ground": false,
+   "moving": false,
+   "name": "拳击破空环",
+   "bone": null,
+   "ops": 180
+  },
+  {
+   "id": "punchFlash",
+   "kind": "halo",
+   "mode": 0,
+   "count": 12,
+   "colors": [
+    15663103,
+    4436991
+   ],
+   "step": 1,
+   "ground": false,
+   "moving": false,
+   "name": "命中白炽闪光",
+   "bone": null,
+   "ops": 216
+  },
+  {
+   "id": "punchNeedles",
+   "kind": "quad",
+   "mode": 0,
+   "count": 64,
+   "colors": [
+    14680063,
+    3710463
+   ],
+   "step": 1,
+   "ground": false,
+   "moving": false,
+   "name": "爆裂放射锋芒",
+   "bone": null,
+   "ops": 308
+  },
+  {
+   "id": "punchSparks",
+   "kind": "point",
+   "mode": 0,
+   "count": 112,
+   "colors": [
+    14876671,
+    5148671
+   ],
+   "step": 1,
+   "ground": false,
+   "moving": false,
+   "name": "电弧飞散火星",
+   "bone": null,
+   "ops": 236
+  },
+  {
+   "id": "silkLeft",
+   "kind": "halo",
+   "mode": 0,
+   "count": 36,
+   "colors": [
+    16773628,
+    16393100
+   ],
+   "step": 2,
+   "ground": false,
+   "moving": false,
+   "name": "左手绯丝引光",
+   "bone": "LeftHandLocator",
+   "ops": 136
+  },
+  {
+   "id": "silkRight",
+   "kind": "halo",
+   "mode": 0,
+   "count": 36,
+   "colors": [
+    16772095,
+    11940095
+   ],
+   "step": 2,
+   "ground": false,
+   "moving": false,
+   "name": "右手紫绯引光",
+   "bone": "RightHandLocator",
+   "ops": 136
+  },
+  {
+   "id": "crescent",
+   "kind": "quad",
+   "mode": 0,
+   "count": 256,
+   "colors": [
+    16773628,
+    15935136
+   ],
+   "step": 2,
+   "ground": false,
+   "moving": false,
+   "name": "双重交叉月刃",
+   "bone": null,
+   "ops": 476
+  },
+  {
+   "id": "crescentFire",
+   "kind": "halo",
+   "mode": 0,
+   "count": 176,
+   "colors": [
+    16764660,
+    13836799
+   ],
+   "step": 2,
+   "ground": false,
+   "moving": false,
+   "name": "月刃流光锋线",
+   "bone": null,
+   "ops": 300
+  },
+  {
+   "id": "silkDust",
+   "kind": "point",
+   "mode": 0,
+   "count": 136,
+   "colors": [
+    16767736,
+    16724371
+   ],
+   "step": 2,
+   "ground": false,
+   "moving": false,
+   "name": "绯红切割残辉",
+   "bone": null,
+   "ops": 260
+  },
+  {
+   "id": "webSpokes",
+   "kind": "quad",
+   "mode": 0,
+   "count": 12,
+   "colors": [
+    16773375,
+    16599988
+   ],
+   "step": 2,
+   "ground": false,
+   "moving": false,
+   "name": "十二道蛛丝骨架",
+   "bone": null,
+   "ops": 216
+  },
+  {
+   "id": "webRings",
+   "kind": "quad",
+   "mode": 0,
+   "count": 288,
+   "colors": [
+    16758769,
+    14167039
+   ],
+   "step": 2,
+   "ground": false,
+   "moving": false,
+   "name": "四层弧形蛛网",
+   "bone": null,
+   "ops": 384
+  },
+  {
+   "id": "webPearls",
+   "kind": "halo",
+   "mode": 0,
+   "count": 48,
+   "colors": [
+    16773884,
+    16533446
+   ],
+   "step": 2,
+   "ground": false,
+   "moving": false,
+   "name": "蛛网交点星露",
+   "bone": null,
+   "ops": 240
+  },
+  {
+   "id": "bindingHeart",
+   "kind": "halo",
+   "mode": 0,
+   "count": 16,
+   "colors": [
+    16777215,
+    15546552
+   ],
+   "step": 2,
+   "ground": false,
+   "moving": false,
+   "name": "绯丝束缚核心",
+   "bone": null,
+   "ops": 204
+  },
+  {
+   "id": "roseFragments",
+   "kind": "quad",
+   "mode": 0,
+   "count": 48,
+   "colors": [
+    16760296,
+    13189887
+   ],
+   "step": 2,
+   "ground": false,
+   "moving": false,
+   "name": "破网绯晶碎片",
+   "bone": null,
+   "ops": 300
+  },
+  {
+   "id": "judgementCircle",
+   "kind": "field",
+   "mode": 13,
+   "count": 2,
+   "colors": [
+    16768131,
+    11564287
+   ],
+   "step": 3,
+   "ground": true,
+   "moving": false,
+   "name": "星陨双重法阵",
+   "bone": null,
+   "ops": 160
+  },
+  {
+   "id": "astralBands",
+   "kind": "quad",
+   "mode": 0,
+   "count": 144,
+   "colors": [
+    16771764,
+    11496447
+   ],
+   "step": 3,
+   "ground": true,
+   "moving": false,
+   "name": "鎏金断续阵环",
+   "bone": null,
+   "ops": 264
+  },
+  {
+   "id": "starSeal",
+   "kind": "quad",
+   "mode": 0,
+   "count": 12,
+   "colors": [
+    16768909,
+    15317503
+   ],
+   "step": 3,
+   "ground": true,
+   "moving": false,
+   "name": "六芒星封锁阵",
+   "bone": null,
+   "ops": 216
+  },
+  {
+   "id": "astralRunes",
+   "kind": "quad",
+   "mode": 0,
+   "count": 36,
+   "colors": [
+    16773828,
+    15438335
+   ],
+   "step": 3,
+   "ground": true,
+   "moving": false,
+   "name": "环阵菱形刻印",
+   "bone": null,
+   "ops": 232
+  },
+  {
+   "id": "risingMana",
+   "kind": "halo",
+   "mode": 0,
+   "count": 140,
+   "colors": [
+    16767616,
+    10047743
+   ],
+   "step": 3,
+   "ground": false,
+   "moving": false,
+   "name": "法阵紫金星尘",
+   "bone": null,
+   "ops": 216
+  },
+  {
+   "id": "castPalm",
+   "kind": "halo",
+   "mode": 0,
+   "count": 64,
+   "colors": [
+    16775119,
+    11359487
+   ],
+   "step": 3,
+   "ground": false,
+   "moving": false,
+   "name": "挥臂紫金蓄力",
+   "bone": "RightHandLocator",
+   "ops": 268
+  },
+  {
+   "id": "castOrbit",
+   "kind": "point",
+   "mode": 0,
+   "count": 80,
+   "colors": [
+    16774324,
+    13798143
+   ],
+   "step": 3,
+   "ground": false,
+   "moving": false,
+   "name": "掌心双旋星轨",
+   "bone": "RightHandLocator",
+   "ops": 228
+  },
+  {
+   "id": "crystalLances",
+   "kind": "quad",
+   "mode": 0,
+   "count": 84,
+   "colors": [
+    16773299,
+    10967807
+   ],
+   "step": 3,
+   "ground": false,
+   "moving": false,
+   "name": "七柄立体星晶裁枪",
+   "bone": null,
+   "ops": 612
+  },
+  {
+   "id": "lanceEdges",
+   "kind": "quad",
+   "mode": 0,
+   "count": 42,
+   "colors": [
+    16776167,
+    16758854
+   ],
+   "step": 3,
+   "ground": false,
+   "moving": false,
+   "name": "裁枪金色锋脊",
+   "bone": null,
+   "ops": 540
+  },
+  {
+   "id": "lanceWings",
+   "kind": "quad",
+   "mode": 0,
+   "count": 42,
+   "colors": [
+    16774340,
+    15178751
+   ],
+   "step": 3,
+   "ground": false,
+   "moving": false,
+   "name": "星枪六翼金冠",
+   "bone": null,
+   "ops": 648
+  },
+  {
+   "id": "lanceAura",
+   "kind": "halo",
+   "mode": 0,
+   "count": 140,
+   "colors": [
+    16769690,
+    11823359
+   ],
+   "step": 3,
+   "ground": false,
+   "moving": false,
+   "name": "裁枪环绕星芒",
+   "bone": null,
+   "ops": 544
+  },
+  {
+   "id": "fallingColumns",
+   "kind": "field",
+   "mode": 12,
+   "count": 7,
+   "colors": [
+    12615167,
+    16770723
+   ],
+   "step": 3,
+   "ground": false,
+   "moving": false,
+   "name": "七道星陨曳光",
+   "bone": null,
+   "ops": 388
+  },
+  {
+   "id": "impactBloom",
+   "kind": "halo",
+   "mode": 0,
+   "count": 84,
+   "colors": [
+    16777215,
+    16765805
+   ],
+   "step": 4,
+   "ground": false,
+   "moving": false,
+   "name": "七星落地点爆光",
+   "bone": null,
+   "ops": 352
+  },
+  {
+   "id": "impactRays",
+   "kind": "quad",
+   "mode": 0,
+   "count": 96,
+   "colors": [
+    16777215,
+    16764258
+   ],
+   "step": 4,
+   "ground": false,
+   "moving": false,
+   "name": "金白爆裂锋芒",
+   "bone": null,
+   "ops": 464
+  },
+  {
+   "id": "impactRings",
+   "kind": "halo",
+   "mode": 0,
+   "count": 144,
+   "colors": [
+    16774078,
+    12543743
+   ],
+   "step": 4,
+   "ground": true,
+   "moving": false,
+   "name": "六处落枪冲击圈",
+   "bone": null,
+   "ops": 272
+  },
+  {
+   "id": "castRecoil",
+   "kind": "halo",
+   "mode": 0,
+   "count": 80,
+   "colors": [
+    16769952,
+    11232767
+   ],
+   "step": 4,
+   "ground": true,
+   "moving": false,
+   "name": "施法落势震尘",
+   "bone": null,
+   "ops": 232
+  },
+  {
+   "id": "finalRay",
+   "kind": "field",
+   "mode": 12,
+   "count": 1,
+   "colors": [
+    16777199,
+    14983679
+   ],
+   "step": 4,
+   "ground": false,
+   "moving": false,
+   "name": "终击贯空光柱",
+   "bone": null,
+   "ops": 124
+  },
+  {
+   "id": "finalShock",
+   "kind": "quad",
+   "mode": 0,
+   "count": 192,
+   "colors": [
+    16770443,
+    12081407
+   ],
+   "step": 4,
+   "ground": true,
+   "moving": false,
+   "name": "星爆双层扩散波",
+   "bone": null,
+   "ops": 324
+  },
+  {
+   "id": "shockMist",
+   "kind": "halo",
+   "mode": 0,
+   "count": 192,
+   "colors": [
+    16765556,
+    11358463
+   ],
+   "step": 4,
+   "ground": true,
+   "moving": false,
+   "name": "扩散紫金冲击雾",
+   "bone": null,
+   "ops": 240
+  },
+  {
+   "id": "burstCrystals",
+   "kind": "quad",
+   "mode": 0,
+   "count": 876,
+   "colors": [
+    16111871,
+    9647359
+   ],
+   "step": 4,
+   "ground": false,
+   "moving": false,
+   "name": "立体紫晶爆裂碎刃",
+   "bone": null,
+   "ops": 912
+  },
+  {
+   "id": "starFountain",
+   "kind": "point",
+   "mode": 0,
+   "count": 248,
+   "colors": [
+    16773035,
+    14194943
+   ],
+   "step": 4,
+   "ground": false,
+   "moving": false,
+   "name": "漫天星火抛射",
+   "bone": null,
+   "ops": 240
+  },
+  {
+   "id": "lastStardust",
+   "kind": "point",
+   "mode": 0,
+   "count": 108,
+   "colors": [
+    16774604,
+    14718975
+   ],
+   "step": 4,
+   "ground": false,
+   "moving": false,
+   "name": "金紫浮星消散",
+   "bone": null,
+   "ops": 236
+  }
+ ]
+}

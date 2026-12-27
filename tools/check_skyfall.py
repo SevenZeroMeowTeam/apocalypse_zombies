@@ -60,6 +60,14 @@ LANG_KEYS = [
     'skyfall.strike.busy',
 ]
 
+# v6.16.0：外部导入包（AutoMods）的两只女僵尸。台账在 art/autopacks/<mob>/fx.json，
+# 与 Java 侧 SkillFxSpec 的表由 tools/autopack_import.py --check 逐条对账（下面 stage [14] 调它）。
+AUTOPACK_MOBS = [('pale_lily', '苍白百合'), ('midnight_braid', '午夜辫')]
+AUTOPACK_CLIPS = {
+    'pale_lily': ['idle', 'walk', 'run', 'swing_hand', 'double_rake', 'lunging_bite', 'overhead_slam'],
+    'midnight_braid': ['idle', 'walk', 'run', 'Portrait', 'swing_hand', 'JabCross', 'FrontKick'],
+}
+
 EXPECTED_CONFIGS = 293   # 6.15.0：神话工具拆不可破坏方块 17 条（276→293，[mythic_tool] 整段）；上一笔：6.14.0 对齐参考包打击演出 1 条（275→276，strike_audio）
 FAILS = []
 
@@ -592,6 +600,66 @@ def main():
                 if len(str(v)) > (32 if k.startswith('itemGroup.') else 24)]
         report(not over, '每条译文长度合规（普通 24 字 / 标签页 32 字）',
                ['%s(%d)' % (k, len(v)) for k, v in over[:3]])
+
+    print('\n[14] AutoMods 导入包（v6.16.0 苍白百合 / 午夜辫）')
+    # 这两只的模型、动画、贴图与特效表都来自外部压缩包，唯一能证明「Java 侧确实照搬了源包」的
+    # 是 art/autopacks/<mob>/fx.json 这份台账 —— 所以这里跑生成器自己的 --check，而不是抄几条断言。
+    for mob, cn in AUTOPACK_MOBS:
+        for suffix, label in (('geo.json', '几何'), ('animation.json', '动画')):
+            name = 'animations/%s.animation.json' % mob if label == '动画' \
+                else 'geo/%s.geo.json' % mob
+            path = A + name
+            ok = path in names
+            if ok:
+                with zipfile.ZipFile(jar) as z:
+                    doc = json.loads(z.read(path))
+                if label == '几何':
+                    ident = doc['minecraft:geometry'][0]['description']['identifier']
+                    # 两份源导出都叫 geometry.v2；没改名就会和另一个撞，GeckoLib 只认第一个
+                    report(ident == 'geometry.%s' % mob, '%s 几何 identifier 已改名' % cn, ident)
+                else:
+                    clips = set(doc.get('animations', {}))
+                    miss = [c for c in AUTOPACK_CLIPS[mob] if c not in clips]
+                    report(not miss, '%s 动画剪辑齐全' % cn, miss[:4] if miss else '%d 段' % len(clips))
+            else:
+                report(False, '%s %s 在包内' % (cn, label), path)
+        tex = A + 'textures/entity/%s.png' % mob
+        report(tex in names, '%s 贴图在包内' % cn, tex)
+        egg = A + 'models/item/%s_spawn_egg.json' % mob
+        if egg in names:
+            with zipfile.ZipFile(jar) as z:
+                model = json.loads(z.read(egg))
+            # 刷怪蛋不写模型 = 物品栏一个紫黑 missing 方块（Forge 只自动注册染色，不注册模型）
+            report(model.get('parent') == 'minecraft:item/template_spawn_egg',
+                   '%s 刷怪蛋模型继承 template_spawn_egg' % cn, model.get('parent'))
+        else:
+            report(False, '%s 刷怪蛋模型在包内' % cn, egg)
+        for cls in ('entity/%sZombie.class' % ''.join(w.capitalize() for w in mob.split('_')),):
+            report('com/apocalypse/zombies/' + cls in names,
+                   '%s 实体类在包内' % cn, cls.split('/')[-1])
+        keys = ['entity.apocalypse_zombies.%s' % mob,
+                'item.apocalypse_zombies.%s_spawn_egg' % mob]
+        miss = [k for k in keys if k not in zh or k not in en]
+        report(not miss, '%s 中英文条目齐全' % cn, miss[:3] if miss else 'ok')
+        ledger = os.path.join(ROOT, 'art', 'autopacks', mob, 'fx.json')
+        report(os.path.isfile(ledger), '%s 特效台账留档 art/' % cn,
+               os.path.relpath(ledger, ROOT) if os.path.isfile(ledger) else ledger)
+    for cls in ('client/renderer/SkillFxSpec', 'client/renderer/SkillFxLayer',
+                'client/renderer/FxShapes', 'client/renderer/MobSkillFx',
+                'client/renderer/FxMobGeoRenderer', 'client/model/FxMobGeoModel',
+                'entity/FxEliteZombie'):
+        report('com/apocalypse/zombies/%s.class' % cls in names,
+               '特效管线类在包内 ' + cls.split('/')[-1])
+    checker = os.path.join(ROOT, 'tools', 'autopack_import.py')
+    if os.path.isfile(checker):
+        proc = subprocess.run([sys.executable, '-I', checker, '--check'],
+                              cwd=ROOT, capture_output=True)
+        out = (proc.stdout or b'').decode('utf-8', 'replace')
+        report(proc.returncode == 0, '特效表与源包台账逐条对账（78 层）',
+               [ln.strip() for ln in out.splitlines() if 'FAIL' in ln][:3]
+               if proc.returncode else 'ok')
+    else:
+        report(False, '对账脚本存在 tools/autopack_import.py')
 
     print('\n[13] Forge 事件总线归属（防「启动即崩」）')
     check_event_buses()

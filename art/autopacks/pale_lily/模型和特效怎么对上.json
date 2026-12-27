@@ -1,0 +1,12 @@
+{
+ "model": "pale_lily",
+ "animation": "double_rake",
+ "start": 0.2,
+ "speed": 1.0,
+ "attach": {
+  "leftGlow": "LeftHandLocator",
+  "leftTalons": "LeftHandLocator",
+  "rightGlow": "RightHandLocator",
+  "rightTalons": "RightHandLocator"
+ }
+}

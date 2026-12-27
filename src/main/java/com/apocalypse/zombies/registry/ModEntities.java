@@ -32,6 +32,8 @@ import com.apocalypse.zombies.entity.SilverBellEntity;
 import com.apocalypse.zombies.entity.SoldierZombie;
 import com.apocalypse.zombies.entity.GiantArrow;
 import com.apocalypse.zombies.entity.HordeOverlord;
+import com.apocalypse.zombies.entity.MidnightBraidZombie;
+import com.apocalypse.zombies.entity.PaleLilyZombie;
 
 /**
  * 特殊敌对生物的实体注册。
@@ -179,6 +181,28 @@ public final class ModEntities {
                     .clientTrackingRange(12)
                     .build("silver_bell"));
 
+    /**
+     * 苍白百合：GeckoLib 女僵尸（爪击 / 飞刃 / 百花阵），随尸潮与刷怪蛋出现。
+     *
+     * <p>命中盒 0.6 × 2.0 与其它人形精英一致（模型 32u 高，略微出头是原版生物的手感）。
+     * 放在 CREATURE 组：她不进自然刷怪表，只由尸潮和刷怪蛋投放，不该占敌对生物的配额。
+     * 追踪距离 12 —— 特效最远铺到 22 格，再远本来也看不清演出。</p>
+     */
+    public static final RegistryObject<EntityType<PaleLilyZombie>> PALE_LILY =
+            ENTITY_TYPES.register("pale_lily", () -> EntityType.Builder
+                    .<PaleLilyZombie>of(PaleLilyZombie::new, MobCategory.CREATURE)
+                    .sized(0.6F, 2.0F)
+                    .clientTrackingRange(12)
+                    .build("pale_lily"));
+
+    /** 午夜辫：GeckoLib 女僵尸（雷拳 / 绯丝蛛网 / 星陨裁枪），比苍白百合硬一档、慢半拍。 */
+    public static final RegistryObject<EntityType<MidnightBraidZombie>> MIDNIGHT_BRAID =
+            ENTITY_TYPES.register("midnight_braid", () -> EntityType.Builder
+                    .<MidnightBraidZombie>of(MidnightBraidZombie::new, MobCategory.CREATURE)
+                    .sized(0.6F, 2.0F)
+                    .clientTrackingRange(12)
+                    .build("midnight_braid"));
+
     public static final RegistryObject<EntityType<AcidProjectile>> ACID_PROJECTILE =
             ENTITY_TYPES.register("acid_projectile", () -> EntityType.Builder
                     .<AcidProjectile>of(AcidProjectile::new, MobCategory.MISC)
@@ -321,5 +345,7 @@ public final class ModEntities {
         event.put(OVERLORD.get(), HordeOverlord.createAttributes().build());
         event.put(CAT_GIRL.get(), CatGirlEntity.createAttributes().build());
         event.put(SILVER_BELL.get(), SilverBellEntity.createAttributes().build());
+        event.put(PALE_LILY.get(), PaleLilyZombie.createAttributes().build());
+        event.put(MIDNIGHT_BRAID.get(), MidnightBraidZombie.createAttributes().build());
     }
 }

@@ -415,15 +415,18 @@ public final class HordeManager {
         return 0;
     }
 
-    /** 六只等概率出场。不按波次分配种类，免得玩家摸清规律之后专挑某几种来针对。 */
+    /** 八只等概率出场。不按波次分配种类，免得玩家摸清规律之后专挑某几种来针对。 */
     private static Mob createElite(ServerLevel level, RandomSource random) {
-        EntityType<? extends Mob> type = switch (random.nextInt(6)) {
+        EntityType<? extends Mob> type = switch (random.nextInt(8)) {
             case 0 -> ModEntities.SCREAMER.get();
             case 1 -> ModEntities.CRUSHER.get();
             case 2 -> ModEntities.CORRODER.get();
             case 3 -> ModEntities.MARKSMAN.get();
             case 4 -> ModEntities.SOLDIER.get();
-            default -> ModEntities.BRIDE.get();
+            case 5 -> ModEntities.BRIDE.get();
+            // 6.16.0：两只带技能特效的 GeckoLib 女僵尸，近战/中距/远距各有各的预警
+            case 6 -> ModEntities.PALE_LILY.get();
+            default -> ModEntities.MIDNIGHT_BRAID.get();
         };
         return type.create(level);
     }

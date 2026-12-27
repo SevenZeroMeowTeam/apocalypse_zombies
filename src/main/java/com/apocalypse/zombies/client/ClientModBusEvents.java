@@ -123,6 +123,11 @@ public final class ClientModBusEvents {
         event.registerEntityRenderer(ModEntities.CAT_GIRL.get(), CatGirlGeoRenderer::new);
         // 银铃：中立帮手，纯骨骼模型（镐/锤/洒水壶都由动画控制显隐）
         event.registerEntityRenderer(ModEntities.SILVER_BELL.get(), SilverBellGeoRenderer::new);
+        // 6.16.0：两只带技能特效的 GeckoLib 女僵尸。同一个渲染器类，按生物名建模型 + 挂骨骼特效层
+        event.registerEntityRenderer(ModEntities.PALE_LILY.get(),
+                context -> new com.apocalypse.zombies.client.renderer.FxMobGeoRenderer(context, "pale_lily"));
+        event.registerEntityRenderer(ModEntities.MIDNIGHT_BRAID.get(),
+                context -> new com.apocalypse.zombies.client.renderer.FxMobGeoRenderer(context, "midnight_braid"));
         // 酸液直接借原版投掷物的渲染：一个飞出去的小球，材质疑似物品贴图
         event.registerEntityRenderer(ModEntities.ACID_PROJECTILE.get(),
                 context -> new ThrownItemRenderer<AcidProjectile>(context, 1.0F, true));
