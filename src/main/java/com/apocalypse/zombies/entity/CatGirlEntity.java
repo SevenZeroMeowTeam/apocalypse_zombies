@@ -68,6 +68,7 @@ import com.apocalypse.zombies.entity.ai.AllyJudge;
 import com.apocalypse.zombies.entity.ai.CatGirlStationGoal;
 import com.apocalypse.zombies.entity.ai.WorkBlockGoal;
 import com.apocalypse.zombies.entity.menu.CatGirlTradeMenu;
+import com.apocalypse.zombies.util.RLs;
 
 /**
  * 猫耳娘 —— 可驯服的随从。
@@ -544,7 +545,7 @@ public class CatGirlEntity extends TamableAnimal implements GeoEntity {
                 ? BlockPos.of(tag.getLong("CatGirlChest")) : null;
         if (tag.contains("CatGirlMineBlock")) {
             net.minecraft.resources.ResourceLocation rl =
-                    net.minecraft.resources.ResourceLocation.tryParse(tag.getString("CatGirlMineBlock"));
+                    RLs.tryParse(tag.getString("CatGirlMineBlock"));
             this.mineOrderBlock = rl == null ? null
                     : net.minecraft.core.registries.BuiltInRegistries.BLOCK.getOptional(rl).orElse(null);
             this.mineOrderLeft = this.mineOrderBlock == null ? 0 : tag.getInt("CatGirlMineLeft");

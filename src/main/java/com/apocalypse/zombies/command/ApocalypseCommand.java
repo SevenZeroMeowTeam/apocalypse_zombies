@@ -31,6 +31,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
+import com.apocalypse.zombies.util.RLs;
+
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -427,7 +429,7 @@ public final class ApocalypseCommand {
         if (girl == null) {
             return 0;
         }
-        net.minecraft.resources.ResourceLocation rl = net.minecraft.resources.ResourceLocation.tryParse(
+        net.minecraft.resources.ResourceLocation rl = RLs.tryParse(
                 blockId.contains(":") ? blockId : "minecraft:" + blockId);
         net.minecraft.world.level.block.Block block = rl == null ? null
                 : net.minecraft.core.registries.BuiltInRegistries.BLOCK.getOptional(rl).orElse(null);

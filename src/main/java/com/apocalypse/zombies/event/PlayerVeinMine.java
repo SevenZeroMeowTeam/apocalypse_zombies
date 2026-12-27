@@ -35,6 +35,7 @@ import net.minecraftforge.fml.common.Mod;
 import com.apocalypse.zombies.ApocalypseZombies;
 import com.apocalypse.zombies.Config;
 import com.apocalypse.zombies.entity.CatGirlHarvest;
+import com.apocalypse.zombies.util.RLs;
 
 /**
  * 玩家一键挖掘：左键砸掉一格，同一种方块跟着一起下来（默认只认矿石 —— 煤 / 铁 / 金 / 钻石…）。
@@ -374,7 +375,7 @@ public final class PlayerVeinMine {
         if (!key.equals(extraKey)) {
             Set<Block> parsed = new HashSet<>(CatGirlHarvest.protectedExtra());
             for (String id : list) {
-                ResourceLocation rl = ResourceLocation.tryParse(id.contains(":") ? id : "minecraft:" + id);
+                ResourceLocation rl = RLs.tryParse(id.contains(":") ? id : "minecraft:" + id);
                 if (rl != null) {
                     BuiltInRegistries.BLOCK.getOptional(rl).ifPresent(parsed::add);
                 }
