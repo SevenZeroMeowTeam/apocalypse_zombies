@@ -434,7 +434,7 @@ public class CatGirlEntity extends TamableAnimal implements GeoEntity, WorkerHos
             Job[] all = Job.values();
             this.setJob(all[Mth.clamp(raw, 0, all.length - 1)]);
         }
-        this.brain.read(tag); // 缺键时 brain 自己回默认「自动 + 没绑储物点 + 没订单」
+        this.brain.read(tag);
     }
 
     // ------------------------------------------------------------ tick

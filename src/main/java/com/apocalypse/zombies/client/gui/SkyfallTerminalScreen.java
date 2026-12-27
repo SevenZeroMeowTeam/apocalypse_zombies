@@ -20,6 +20,8 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.registries.ForgeRegistries;
 
+import com.apocalypse.zombies.util.RLs;
+
 import java.util.Locale;
 
 /**
@@ -626,7 +628,7 @@ public class SkyfallTerminalScreen extends Screen {
     /** 快速充能物品的本地化名字；配置里的 id 解析不出来时退回显示原始 id。 */
     private Component quickChargeItemName() {
         String raw = Config.TERMINAL_QUICK_CHARGE_ITEM.get();
-        ResourceLocation id = ResourceLocation.tryParse(raw == null ? "" : raw.trim());
+        ResourceLocation id = RLs.tryParse(raw == null ? "" : raw.trim());
         Item item = id == null ? null : ForgeRegistries.ITEMS.getValue(id);
         if (item == null) {
             return Component.literal(raw == null ? "?" : raw.trim());

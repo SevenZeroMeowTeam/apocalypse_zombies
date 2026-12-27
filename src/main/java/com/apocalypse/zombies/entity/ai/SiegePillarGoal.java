@@ -19,6 +19,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.registries.ForgeRegistries;
 
+import com.apocalypse.zombies.util.RLs;
+
 import java.util.EnumSet;
 
 /**
@@ -294,7 +296,7 @@ public class SiegePillarGoal extends Goal {
      */
     private static BlockState buildState() {
         try {
-            ResourceLocation id = ResourceLocation.tryParse(Config.SIEGE_BUILD_BLOCK.get());
+            ResourceLocation id = RLs.tryParse(Config.SIEGE_BUILD_BLOCK.get());
             if (id != null) {
                 Block block = ForgeRegistries.BLOCKS.getValue(id);
                 if (block != null) {

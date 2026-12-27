@@ -41,6 +41,8 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import com.apocalypse.zombies.util.RLs;
+
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -816,7 +818,7 @@ public final class CatGirlCrafting {
 
     /** 按物品 id 找配方（命令用；白名单外也接单）。 */
     public static ItemStack itemById(String id) {
-        ResourceLocation key = ResourceLocation.tryParse(id.contains(":") ? id : "minecraft:" + id);
+        ResourceLocation key = RLs.tryParse(id.contains(":") ? id : "minecraft:" + id);
         if (key == null) {
             return ItemStack.EMPTY;
         }

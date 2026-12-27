@@ -23,6 +23,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 import com.apocalypse.zombies.Config;
+import com.apocalypse.zombies.util.RLs;
 
 /**
  * 猫耳娘的「全功能工具」：一套共用的掉落 / 可挖判定。
@@ -113,7 +114,7 @@ public final class CatGirlHarvest {
         if (!key.equals(extraKey)) {
             Set<Block> parsed = new HashSet<>();
             for (String id : list) {
-                ResourceLocation rl = ResourceLocation.tryParse(id.contains(":") ? id : "minecraft:" + id);
+                ResourceLocation rl = RLs.tryParse(id.contains(":") ? id : "minecraft:" + id);
                 if (rl != null) {
                     BuiltInRegistries.BLOCK.getOptional(rl).ifPresent(parsed::add);
                 }

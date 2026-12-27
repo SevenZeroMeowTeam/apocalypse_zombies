@@ -18,6 +18,8 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.registries.ForgeRegistries;
 
+import com.apocalypse.zombies.util.RLs;
+
 import java.util.Locale;
 
 /**
@@ -213,7 +215,7 @@ public final class ContextMusic {
         String name = raw.trim().toLowerCase(Locale.ROOT);
         net.minecraft.resources.ResourceLocation id;
         if (name.contains(":")) {
-            id = net.minecraft.resources.ResourceLocation.tryParse(name);
+            id = RLs.tryParse(name);
         } else if (name.startsWith("music_")) {
             id = new net.minecraft.resources.ResourceLocation(ApocalypseZombies.MOD_ID, name);
         } else {

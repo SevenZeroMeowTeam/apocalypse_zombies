@@ -68,9 +68,10 @@ import org.joml.Vector3f;
         bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class WaterSurfaceGlint {
 
-    /** 可平铺的碎光贴图：白点 + 极淡的大尺度底纹（烘制脚本见 tools/env_water_glint.py）。 */
+    /** 可平铺的碎光贴图：白点 + 极淡的大尺度底纹（烘制脚本见 tools/env_water_glint.py）。
+     *  两参构造器而非 fromNamespaceAndPath：网易端运行时没有 1.19.3 的便捷静态（见 RLs）。 */
     private static final ResourceLocation GLINT_TEXTURE =
-            ResourceLocation.fromNamespaceAndPath(ApocalypseZombies.MOD_ID,
+            new ResourceLocation(ApocalypseZombies.MOD_ID,
                     "textures/environment/water_glint.png");
 
     /** 水面缓存半径（格）：太大的海面一次扫描太贵，56 格的淡出距离也刚好盖住。 */
