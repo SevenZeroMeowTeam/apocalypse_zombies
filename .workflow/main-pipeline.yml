@@ -7,6 +7,11 @@
 # 只在 main 上跑：Gitee Go 每个仓库只有 200 分钟免费构建时长，而 Forge 1.20.1
 # 首次构建要拉 MC 资源 + 反编译，一轮十来分钟，别把额度烧在分支提交上。
 # 需要分支级自检时再照这个文件加一条 .workflow/branch-pipeline.yml。
+#
+# 注意 `dependsOn` 只能引用**同一个 stage 内**的任务标识（官方「任务编排」：任务标识
+# 当前阶段内唯一，dependsOn 表示阶段内串/并行编排）；stage 之间按 stages 数组顺序
+# 自动串行，写跨 stage 的 dependsOn 会被平台判为「依赖的任务不存在」而整条流水线
+# 直接不生成对象（2026-12-28 实测：Gitee Go 流水线列表红字 [配置结构错误]）。
 version: '1.0'
 name: main-pipeline
 displayName: 主分支自动打包发布
@@ -35,8 +40,10 @@ stages:
           # --no-glsl 是必须的：门禁 [9] 那段要真开一个 OpenGL 3.3 上下文才能编译 shader，
           # 云端容器没有显卡驱动，那一步只会假红。shader 的 uniform 声明检查（纯静态那段）
           # 照样跑，真编译仍由本机出货门禁兜底。
-          # 容器里解释器可能叫 python3 也可能叫 python，取第一个存在的。
-          - PY="$(command -v python3 || command -v python)"; echo "python = $PY"; "$PY" tools/check_skyfall.py --no-glsl
+          # 容器里解释器可能叫 python3 也可能叫 python；Gradle 镜像（CentOS 8.3）不一定预装，
+          # 缺了就直接报错会白烧十来分钟构建时长，所以先探一下，没有就显式警告跳过
+          # （本机出货门禁 `tools/check_skyfall.py` 不带 --no-glsl，仍然照跑）。
+          - PY="$(command -v python3 || command -v python || true)"; if [ -z "$PY" ]; then echo "WARN 容器内没有 python，跳过 check_skyfall（请用本机门禁兜底）"; else echo "python = $PY"; "$PY" tools/check_skyfall.py --no-glsl; fi
           # 只把剥掉第三方借用内容的 -clean 包放进产物目录；开发包含临时借的 TaCZ
           # 转录动画，一律不出仓库，所以不能整目录打包。
           - rm -rf dist && mkdir -p dist && cp build/libs/*-clean.jar dist/ && ls -l dist
@@ -54,7 +61,6 @@ stages:
         dependArtifact: BUILD_ARTIFACT
         artifactRepository: default
         artifactName: output
-        dependsOn: build_gradle
   - stage:
     name: release
     displayName: 发布
