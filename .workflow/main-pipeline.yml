@@ -29,11 +29,6 @@ stages:
         # 下面走 ./gradlew，真正生效的是仓库 wrapper 里的 Gradle 8.8。
         gradleVersion: 4.4
         commands:
-          # 探一下 commands 列表项能不能写成多行脚本块（官方示例只在整段 commands 上用 `|`）。
-          # 放在第一行是有意的：最后那段发行版脚本要跨行共享变量，万一平台按行拆开执行，
-          # 这里 20 秒内就会露馅，而不是等 gradle 跑完 8 分钟才发现。确认没问题后可删。
-          - |
-            AZ_PROBE=ok; printf 'MULTILINE-ITEM %s (bash=%s)\n' "$AZ_PROBE" "$BASH_VERSION"
           - java -version
           # 先探一眼国内 runner 到几个依赖源通不通（只打印、不拦构建）：Gradle 发行包、
           # Forge maven、Mojang 库。首轮就是栽在第一个上面，有这行不用重跑就知道是谁不通。
@@ -68,9 +63,16 @@ stages:
           # 同名旧附件先删再传（等价 gh release upload --clobber），保证页面上永远是这次构建的包。
           # 用的三个接口都在 gitee.com/api/v5/swagger（创建一个仓库的 Tag / 创建仓库Release /
           # 上传附件到仓库指定 Release），access_token 走查询参数。
-          # 前提：流水线 → 通用变量 → 添加变量 MOD_RELEASE_TOKEN（类型=文本、勾「密文」），
-          # 值是 Gitee 私人令牌（授权 projects）。缺变量时整段只打 WARN 并返回 0，
-          # 不会把已经成功的 gradle 构建判红、也不影响后面的制品发布。
+          # 前提有两条，少一条容器里就是空变量（12-28 实测踩过）：
+          #   1) 仓库 Gitee Go → 通用变量 → 添加变量 MOD_RELEASE_TOKEN（类型=文本、勾「密文」），
+          #      值是 Gitee 私人令牌（授权范围 projects）；
+          #   2) 本文件末尾的 `ref_variable: [MOD_RELEASE_TOKEN]` 把它关联给这条流水线。
+          # 只在页面上建好变量、不做关联，构建日志里就是 `AZ-RELEASE: WARN 没有通用变量`，
+          # 整段直接跳过。第 2 条在图形编辑器「变量设置」里点出来的，保存时平台就是往 yml
+          # 追加这两行 —— 所以手写即可，别真用图形视图保存：它会把本文件的注释全删掉、
+          # 还把 stage 的 name 从 build 改成中文显示名。
+          # 缺变量时整段只打 WARN 并返回 0，不会把已经成功的 gradle 构建判红、
+          # 也不影响后面的制品发布。
           - |
             set +e
             AZ() { printf 'AZ-RELEASE: %s\n' "$*"; }
@@ -85,15 +87,15 @@ stages:
             # 系统级参数没注入就退回仓库本身（构建目录就是这次 checkout 的提交）。
             if [ -z "$SHA" ]; then SHA=$(git rev-parse HEAD 2>/dev/null); AZ "GITEE_COMMIT 为空，改用 git rev-parse -> $(printf '%.9s' "$SHA")"; fi
             JAR=$(basename "$(ls dist/*-clean.jar 2>/dev/null | head -1)")
-            AZ "tag=$TAG jar=$JAR commit=$(printf '%.9s' "$SHA") build=${GITEE_PIPELINE_NAME}#${GITEE_PIPELINE_BUILD_NUMBER}"
+            AZ "tag=$TAG jar=$JAR commit=$(printf '%.9s' "$SHA") build=${GITEE_PIPELINE_DISPLAY_NAME}#${GITEE_PIPELINE_BUILD_NUMBER}"
             if [ -z "$MODVER" ] || [ ! -s "dist/$JAR" ]; then AZ "WARN mod_version 或 dist/$JAR 不存在，跳过"; exit 0; fi
             # 1) Tag：指向本次构建的提交；已存在（多半是 GitHub CI 打的、随强制同步过来）就不动
-            TAGRESP=$(curl -sS -m 60 -X POST "$API/tags?access_token=$TOK" -d "refs=$SHA" -d "tag_name=$TAG" -d "tag_message=Gitee Go ${GITEE_PIPELINE_NAME}#${GITEE_PIPELINE_BUILD_NUMBER}")
+            TAGRESP=$(curl -sS -m 60 -X POST "$API/tags?access_token=$TOK" -d "refs=$SHA" -d "tag_name=$TAG" -d "tag_message=Gitee Go ${GITEE_PIPELINE_DISPLAY_NAME}#${GITEE_PIPELINE_BUILD_NUMBER}")
             AZ "POST /tags -> $(printf '%s' "$TAGRESP" | head -c 220)"
             # 2) Release：按 tag 查，缺了才建（存在就不改描述，避免覆盖手写内容）
             RID=$(curl -sS -m 60 "$API/releases/tags/$TAG?access_token=$TOK" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
             if [ -z "$RID" ]; then
-              NOTES=$(printf '自动打包产物：`%s`（分发用纯净包，不含第三方借用内容）。\n\n- 模组版本：`%s`（`gradle.properties` 的 `mod_version`）\n- 源码提交：`%s`\n- 依赖：Forge 1.20.1-47.4.0+；**GeckoLib 4.8.4 需自行安装**\n- 本条发行版由 Gitee Go 流水线 `%s #%s` 自动创建，GitHub 侧同版本产物一致\n- 变更记录见 `readme.md` 的更新日志\n' "$JAR" "$MODVER" "$SHA" "$GITEE_PIPELINE_NAME" "$GITEE_PIPELINE_BUILD_NUMBER")
+              NOTES=$(printf '自动打包产物：`%s`（分发用纯净包，不含第三方借用内容）。\n\n- 模组版本：`%s`（`gradle.properties` 的 `mod_version`）\n- 源码提交：`%s`\n- 依赖：Forge 1.20.1-47.4.0+；**GeckoLib 4.8.4 需自行安装**\n- 本条发行版由 Gitee Go 流水线 `%s #%s` 自动创建，GitHub 侧同版本产物一致\n- 变更记录见 `readme.md` 的更新日志\n' "$JAR" "$MODVER" "$SHA" "$GITEE_PIPELINE_DISPLAY_NAME" "$GITEE_PIPELINE_BUILD_NUMBER")
               RELRESP=$(curl -sS -m 60 -X POST "$API/releases?access_token=$TOK" -d "tag_name=$TAG" -d "target_commitish=$SHA" -d "name=Apocalypse Zombies $TAG" --data-urlencode "body=$NOTES" -d "prerelease=false")
               RID=$(printf '%s' "$RELRESP" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
               AZ "POST /releases -> id=${RID:-失败} $(printf '%s' "$RELRESP" | head -c 220)"
@@ -152,3 +154,6 @@ triggers:
     branches:
       precise:
         - main
+# 关联上面那个 Gitee Go 通用变量：没有这两行，构建容器里 $MOD_RELEASE_TOKEN 为空。
+ref_variable:
+- MOD_RELEASE_TOKEN
