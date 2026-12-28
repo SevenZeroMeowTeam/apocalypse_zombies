@@ -30,11 +30,16 @@ stages:
         gradleVersion: 4.4
         commands:
           - java -version
+          # 先探一眼国内 runner 到几个依赖源通不通（只打印、不拦构建）：Gradle 发行包、
+          # Forge maven、Mojang 库。首轮就是栽在第一个上面，有这行不用重跑就知道是谁不通。
+          - for u in https://mirrors.cloud.tencent.com/gradle/gradle-8.8-bin.zip https://maven.minecraftforge.net/ https://libraries.minecraft.net/; do printf '%s -> ' "$u"; curl -sS -o /dev/null -m 25 -w '%{http_code} %{time_total}s\n' "$u" || printf 'FAIL\n'; done
           # 仓库从 Windows 开发机推过来，checkout 可能丢可执行位。
           - chmod +x gradlew
-          # wrapper 默认从 services.gradle.org 取发行包。国内 runner 若卡在这一步，
-          # 把下一行的注释放开换腾讯镜像（文件名与官方一致，只换域名）。
-          # - sed -i 's#https\\://services.gradle.org/distributions#https://mirrors.cloud.tencent.com/gradle#' gradle/wrapper/gradle-wrapper.properties
+          # wrapper 默认从 services.gradle.org 取发行包 —— 2026-12-28 首次实测：云端容器
+          # 在这一步 TLS 读完就超时（Download.downloadInternal → NioSocketImpl.timedRead），
+          # 35 秒挂掉。改成腾讯镜像，文件名与官方一致，只换域名（\:// 是 properties 里的转义冒号）。
+          - sed -i 's#https\\://services.gradle.org/distributions#https://mirrors.cloud.tencent.com/gradle#' gradle/wrapper/gradle-wrapper.properties
+          - grep distributionUrl gradle/wrapper/gradle-wrapper.properties
           - ./gradlew build cleanJar --no-daemon --stacktrace
           # 出货门禁：jar 内容 / 资源 / 文档一致性，构建完立刻查（详见工具头部说明）。
           # --no-glsl 是必须的：门禁 [9] 那段要真开一个 OpenGL 3.3 上下文才能编译 shader，
@@ -46,7 +51,9 @@ stages:
           - PY="$(command -v python3 || command -v python || true)"; if [ -z "$PY" ]; then echo "WARN 容器内没有 python，跳过 check_skyfall（请用本机门禁兜底）"; else echo "python = $PY"; "$PY" tools/check_skyfall.py --no-glsl; fi
           # 只把剥掉第三方借用内容的 -clean 包放进产物目录；开发包含临时借的 TaCZ
           # 转录动画，一律不出仓库，所以不能整目录打包。
-          - rm -rf dist && mkdir -p dist && cp build/libs/*-clean.jar dist/ && ls -l dist
+          # set -e + 显式 test：Gitee Go 逐条执行 commands 时不保证中途终止，少了这两样，
+          # gradle 挂了也会继续往下跑到 cp 才报错（12-28 首次实测就是这样）。
+          - set -e; test -s "$(ls build/libs/*-clean.jar 2>/dev/null | head -1)"; rm -rf dist && mkdir -p dist && cp build/libs/*-clean.jar dist/ && ls -l dist
         artifacts:
           - name: BUILD_ARTIFACT
             path:
