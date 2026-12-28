@@ -65,6 +65,13 @@ NEED_BONES = ['Root', 'AllBody', 'UpBody', 'RightArm', 'RightForeArm', 'RightHan
 # 同一根骨骼上；没写骨骼的层可以走世界锚点（FEET / FORWARD / TARGET）或身体（CHEST）。
 ANCHOR_BONE = {'HAND_R': 'RightHandLocator', 'HAND_L': 'LeftHandLocator', 'CHEST': 'UpBody'}
 
+# 招式 → 生物（SkillFxSpec.beats() 里的键；新增招式要同步这里，否则时间轴不打印）
+ABILITY_MOB = {'LILY_RAKE': 'pale_lily', 'LILY_BLADES': 'pale_lily', 'LILY_NOVA': 'pale_lily',
+               'BRAID_JAB': 'midnight_braid', 'BRAID_WEB': 'midnight_braid',
+               'BRAID_LANCES': 'midnight_braid'}
+# 亮度包络族（SkillFxSpec 里的 E_* 常量，下标 == 常量值）
+ENV_OK = ('E_FLASH', 'E_SWELL', 'E_HOLD', 'E_TAPER', 'E_WINDOW')
+
 fails = []
 
 
@@ -224,16 +231,69 @@ def java_tables():
     with io.open(SPEC_JAVA, encoding='utf-8') as fh:
         src = fh.read()
     row = re.compile(r'L\("([A-Za-z0-9_]+)",\s*([A-Z_]+),\s*([A-Z_]+),\s*(\d+),\s*(\d+),'
-                     r'\s*(0x[0-9A-Fa-f]{6}),\s*(0x[0-9A-Fa-f]{6})')
+                     r'\s*(0x[0-9A-Fa-f]{6}),\s*(0x[0-9A-Fa-f]{6})'
+                     # 台账只管前七个字段；后面是表现参数（size/reach/flags/中文名），
+                     # 再接本包自己量的时间轴窗口 win0/win1/env。缺窗口不影响对账，只影响时间轴。
+                     r'(?:,\s*[0-9.]+F,\s*-?[0-9.]+F,\s*[A-Z0-9_ |]+,\s*"([^"]*)",'
+                     r'\s*([0-9.]+)F,\s*([0-9.]+)F,\s*([A-Z_]+))?')
     marks = [(m.group(1), m.start()) for m in re.finditer(r'// ==== ([a-z_]+) ====', src)]
     tables = {}
     for index, (name, start) in enumerate(marks):
         end = marks[index + 1][1] if index + 1 < len(marks) else len(src)
-        tables[name] = {m.group(1): {'shape': m.group(2), 'anchor': m.group(3), 'step': int(m.group(4)),
-                                     'count': int(m.group(5)),
-                                     'colors': [int(m.group(6), 16), int(m.group(7), 16)]}
-                        for m in row.finditer(src[start:end])}
+        rows = {}
+        for m in row.finditer(src[start:end]):
+            entry = {'shape': m.group(2), 'anchor': m.group(3), 'step': int(m.group(4)),
+                     'count': int(m.group(5)),
+                     'colors': [int(m.group(6), 16), int(m.group(7), 16)]}
+            if m.group(9):
+                entry['cn'] = m.group(8)
+                entry['win'] = (float(m.group(9)), float(m.group(10)))
+                entry['env'] = m.group(11)
+            rows[m.group(1)] = entry
+        tables[name] = rows
     return tables
+
+
+def java_beats():
+    """SkillFxSpec.beats() 里的「哪一招覆盖哪几拍」：{招名: (起, 止)}。"""
+    if not os.path.isfile(SPEC_JAVA):
+        return {}
+    with io.open(SPEC_JAVA, encoding='utf-8') as fh:
+        src = fh.read()
+    return {m.group(1): (int(m.group(2)), int(m.group(3)))
+            for m in re.finditer(r'map\.put\(EliteAbility\.([A-Z_]+),\s*new int\[\]\s*\{\s*(\d+),\s*(\d+)\}',
+                                 src)}
+
+
+def timeline(mob, rows):
+    """
+    按招打印每层的可视窗口。这些数字不是手填的 —— 是把源包每层 value.alpha 的表达式
+    在时间轴上真跑一遍量出来的，所以「拍与拍重叠」这件事能直接看见（法阵还亮着晶花就开了）。
+    """
+    print('   时间轴（窗口 = 该招 0..1 进度里的可见段）')
+    for ability, (lo, hi) in sorted((k, v) for k, v in java_beats().items()
+                                    if ABILITY_MOB.get(k) == mob):
+        picked = [(lid, r) for lid, r in rows.items() if lo <= r['step'] <= hi]
+        if not picked:
+            fail('%s 的 %s 覆盖拍 %d-%d，表里没有对应层' % (mob, ability, lo, hi))
+            continue
+        wins = [r['win'] for _, r in picked if r.get('win')]
+        if not wins:
+            fail('%s 的 %s 一层窗口参数都没有' % (mob, ability))
+            continue
+        print('   %-14s 拍 %d-%d  %d 层  整招占 %.2f-%.2f'
+              % (ability, lo, hi, len(picked), min(w[0] for w in wins), max(w[1] for w in wins)))
+        for lid, r in sorted(picked, key=lambda kv: (kv[1]['win'][0], kv[0])):
+            if not r.get('win'):
+                fail('%s/%s 缺时间轴窗口参数' % (mob, lid))
+                continue
+            if r['env'] not in ENV_OK:
+                fail('%s/%s 包络族 %s 不认识（应为 %s）' % (mob, lid, r['env'], '/'.join(ENV_OK)))
+            a, b = r['win']
+            if not 0.0 <= a < b <= 1.0:
+                fail('%s/%s 窗口 %.3f-%.3f 不在 0..1 且起点在终点之前' % (mob, lid, a, b))
+            print('      %-18s %.3f-%.3f  %-8s %s'
+                  % (lid, a, b, r['env'], r.get('cn', '')))
 
 
 def check_mob(mob):
@@ -289,6 +349,7 @@ def check_mob(mob):
     for anchor, bone in ANCHOR_BONE.items():
         if any(r['anchor'] == anchor for r in rows.values()) and bone not in bones:
             fail('%s 表里用了 %s，但模型没有 %s 这根骨骼' % (mob, anchor, bone))
+    timeline(mob, rows)
     # 资源在不在、名字对不对得上
     for path, label in ((os.path.join(ASSETS, 'geo', '%s.geo.json' % mob), 'geo'),
                         (os.path.join(ASSETS, 'animations', '%s.animation.json' % mob), 'animations'),
