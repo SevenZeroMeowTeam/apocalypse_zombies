@@ -1,4 +1,4 @@
-# Gitee Go 流水线：推 main 就自动打包 + 上传制品 + 发布。
+# Gitee Go 流水线：推 main 就自动打包 + 上传制品 + 发布 + 在 Gitee 上补 Tag/发行版/jar 附件。
 #
 # 和 GitHub 那边 .github/workflows/build.yml 并存、互不影响：
 #   GitHub = 权威 CI（发 preview / v<mod_version> Release）
@@ -29,6 +29,11 @@ stages:
         # 下面走 ./gradlew，真正生效的是仓库 wrapper 里的 Gradle 8.8。
         gradleVersion: 4.4
         commands:
+          # 探一下 commands 列表项能不能写成多行脚本块（官方示例只在整段 commands 上用 `|`）。
+          # 放在第一行是有意的：最后那段发行版脚本要跨行共享变量，万一平台按行拆开执行，
+          # 这里 20 秒内就会露馅，而不是等 gradle 跑完 8 分钟才发现。确认没问题后可删。
+          - |
+            AZ_PROBE=ok; printf 'MULTILINE-ITEM %s (bash=%s)\n' "$AZ_PROBE" "$BASH_VERSION"
           - java -version
           # 先探一眼国内 runner 到几个依赖源通不通（只打印、不拦构建）：Gradle 发行包、
           # Forge maven、Mojang 库。首轮就是栽在第一个上面，有这行不用重跑就知道是谁不通。
@@ -54,6 +59,66 @@ stages:
           # set -e + 显式 test：Gitee Go 逐条执行 commands 时不保证中途终止，少了这两样，
           # gradle 挂了也会继续往下跑到 cp 才报错（12-28 首次实测就是这样）。
           - set -e; test -s "$(ls build/libs/*-clean.jar 2>/dev/null | head -1)"; rm -rf dist && mkdir -p dist && cp build/libs/*-clean.jar dist/ && ls -l dist
+          # ── Gitee 侧的 Tag + 发行版 + 成品 jar ─────────────────────────────
+          # 文档说「发布」插件会给当前提交打 v<四位版本> Tag，实测只写了制品库、没有 Tag
+          # （2026-12-28），而且玩家打开仓库「发行版」页面只能下到 v6.18.0.zip / .tar.gz 两个
+          # 源码包，拿不到 jar。所以这里用 OpenAPI 自己补齐，命名对齐 GitHub 侧
+          # .github/workflows/build.yml 的 Publish official release：tag = v<mod_version>、
+          # 标题 = Apocalypse Zombies v<mod_version>、附件 = dist/ 里的 -clean.jar，
+          # 同名旧附件先删再传（等价 gh release upload --clobber），保证页面上永远是这次构建的包。
+          # 用的三个接口都在 gitee.com/api/v5/swagger（创建一个仓库的 Tag / 创建仓库Release /
+          # 上传附件到仓库指定 Release），access_token 走查询参数。
+          # 前提：流水线 → 通用变量 → 添加变量 MOD_RELEASE_TOKEN（类型=文本、勾「密文」），
+          # 值是 Gitee 私人令牌（授权 projects）。缺变量时整段只打 WARN 并返回 0，
+          # 不会把已经成功的 gradle 构建判红、也不影响后面的制品发布。
+          - |
+            set +e
+            AZ() { printf 'AZ-RELEASE: %s\n' "$*"; }
+            TOK="$MOD_RELEASE_TOKEN"
+            if [ -z "$TOK" ]; then AZ "WARN 没有通用变量 MOD_RELEASE_TOKEN，跳过 Gitee 发行版"; exit 0; fi
+            OWNER=SevenZeroMeowTeam
+            REPO=apocalypse_zombies
+            API="https://gitee.com/api/v5/repos/$OWNER/$REPO"
+            MODVER=$(grep -E '^mod_version=' gradle.properties | head -1 | cut -d= -f2 | tr -d ' \r')
+            TAG="v$MODVER"
+            SHA="$GITEE_COMMIT"
+            # 系统级参数没注入就退回仓库本身（构建目录就是这次 checkout 的提交）。
+            if [ -z "$SHA" ]; then SHA=$(git rev-parse HEAD 2>/dev/null); AZ "GITEE_COMMIT 为空，改用 git rev-parse -> $(printf '%.9s' "$SHA")"; fi
+            JAR=$(basename "$(ls dist/*-clean.jar 2>/dev/null | head -1)")
+            AZ "tag=$TAG jar=$JAR commit=$(printf '%.9s' "$SHA") build=${GITEE_PIPELINE_NAME}#${GITEE_PIPELINE_BUILD_NUMBER}"
+            if [ -z "$MODVER" ] || [ ! -s "dist/$JAR" ]; then AZ "WARN mod_version 或 dist/$JAR 不存在，跳过"; exit 0; fi
+            # 1) Tag：指向本次构建的提交；已存在（多半是 GitHub CI 打的、随强制同步过来）就不动
+            TAGRESP=$(curl -sS -m 60 -X POST "$API/tags?access_token=$TOK" -d "refs=$SHA" -d "tag_name=$TAG" -d "tag_message=Gitee Go ${GITEE_PIPELINE_NAME}#${GITEE_PIPELINE_BUILD_NUMBER}")
+            AZ "POST /tags -> $(printf '%s' "$TAGRESP" | head -c 220)"
+            # 2) Release：按 tag 查，缺了才建（存在就不改描述，避免覆盖手写内容）
+            RID=$(curl -sS -m 60 "$API/releases/tags/$TAG?access_token=$TOK" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
+            if [ -z "$RID" ]; then
+              NOTES=$(printf '自动打包产物：`%s`（分发用纯净包，不含第三方借用内容）。\n\n- 模组版本：`%s`（`gradle.properties` 的 `mod_version`）\n- 源码提交：`%s`\n- 依赖：Forge 1.20.1-47.4.0+；**GeckoLib 4.8.4 需自行安装**\n- 本条发行版由 Gitee Go 流水线 `%s #%s` 自动创建，GitHub 侧同版本产物一致\n- 变更记录见 `readme.md` 的更新日志\n' "$JAR" "$MODVER" "$SHA" "$GITEE_PIPELINE_NAME" "$GITEE_PIPELINE_BUILD_NUMBER")
+              RELRESP=$(curl -sS -m 60 -X POST "$API/releases?access_token=$TOK" -d "tag_name=$TAG" -d "target_commitish=$SHA" -d "name=Apocalypse Zombies $TAG" --data-urlencode "body=$NOTES" -d "prerelease=false")
+              RID=$(printf '%s' "$RELRESP" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
+              AZ "POST /releases -> id=${RID:-失败} $(printf '%s' "$RELRESP" | head -c 220)"
+            else
+              AZ "发行版已存在 id=$RID，只补附件"
+            fi
+            if [ -z "$RID" ]; then AZ "WARN 没有 release id，附件不传"; exit 0; fi
+            # 3) 附件：先删同名旧附件再传这次的 jar。按 name 找 id 时把 JSON 按花括号切成一行一个对象，
+            #    这样不依赖 JSON 里 id/name 的先后顺序（容器里没有 python3，jq 也别指望）。
+            #    注意要按 { 和 } 两种括号一起切行：只切 { 的话，嵌套对象（如 uploader）的 id
+            #    会和外面的 name 落在同一行里，删附件就会删错人（本地用例验过）。
+            #    同名附件存在但取不到 id 时只 WARN，不乱删别人的东西。
+            LIST=$(curl -sS -m 60 "$API/releases/$RID/attach_files?access_token=$TOK")
+            OIDS=$(printf '%s' "$LIST" | tr '{}' '\n\n' | grep -F "\"name\":\"$JAR\"" | grep -o '"id":[0-9]*' | cut -d: -f2)
+            HASJAR=$(printf '%s' "$LIST" | grep -cF "\"name\":\"$JAR\"")
+            if [ "$HASJAR" -gt 0 ] && [ -z "$OIDS" ]; then AZ "WARN 有同名旧附件但解析不到 id（字段顺序变了？），请去页面手动删"; fi
+            AZ "现有附件：$(printf '%s' "$LIST" | head -c 200)"
+            for OID in $OIDS; do
+              AZ "DELETE 旧附件 $OID -> $(curl -sS -m 60 -o /dev/null -w 'HTTP %{http_code}' -X DELETE "$API/releases/$RID/attach_files/$OID?access_token=$TOK")"
+            done
+            AZ "上传 dist/$JAR（$(wc -c < "dist/$JAR") bytes）"
+            UP=$(curl -sS -m 900 -X POST "$API/releases/$RID/attach_files?access_token=$TOK" -F "file=@dist/$JAR;type=application/java-archive")
+            AZ "POST /attach_files -> $(printf '%s' "$UP" | head -c 300)"
+            AZ "页面 https://gitee.com/$OWNER/$REPO/releases/tag/$TAG"
+            exit 0
         artifacts:
           - name: BUILD_ARTIFACT
             path:
