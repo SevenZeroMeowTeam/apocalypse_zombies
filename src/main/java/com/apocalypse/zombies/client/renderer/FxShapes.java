@@ -182,7 +182,11 @@ public final class FxShapes {
             float u = rnd(salt, i);
             float v = rnd(salt, i + 977);
             float w = rnd(salt, i + 5209);
-            float travel = ease(t * (0.55F + 0.75F * u));
+            float tp = stagger(t, u, 0.28F);
+            if (tp < 0.0F) {
+                continue;
+            }
+            float travel = ease(tp * (0.55F + 0.75F * u));
             float px, py, pz;
             if (orbit) {
                 // 掌心星轨：两圈反向的轨道，半径随 u 分层
@@ -209,7 +213,7 @@ public final class FxShapes {
                         : y + (rise ? (travel * l.size() * 1.6F + v * 0.5F) : (v * 2.0F - 1.0F) * l.size() * 0.6F);
             }
             float size = l.size() * (0.05F + 0.09F * w) + 0.03F;
-            float alpha = a * (0.35F + 0.5F * u) * (1.0F - t * 0.7F);
+            float alpha = a * (0.35F + 0.5F * u) * (1.0F - tp * 0.7F);
             int color = mix(l.color0(), l.color1(), v);
             if (c.billboard()) {
                 dot(c, px, py, pz, size, color, alpha);
@@ -385,7 +389,11 @@ public final class FxShapes {
             float u = (float) Math.cos(ang);
             float v = (float) Math.sin(ang);
             float bias = 0.25F + 0.75F * rnd(salt, i + 401);
-            float reach = l.size() * (thorn ? 0.65F : 1.0F) * ease(t) * (0.4F + bias);
+            float tp = stagger(t, bias, 0.30F);
+            if (tp < 0.0F) {
+                continue;
+            }
+            float reach = l.size() * (thorn ? 0.65F : 1.0F) * ease(tp) * (0.4F + bias);
             float px = x + (fan ? c.rx() * reach * u : u * reach);
             float pz = z + (fan ? c.rz() * reach * u : v * reach);
             float py;
@@ -398,7 +406,7 @@ public final class FxShapes {
             }
             float len = l.size() * (thorn ? 0.55F : 0.34F) * (0.6F + bias);
             int color = mix(l.color0(), l.color1(), bias);
-            float fade = a * (0.7F - 0.45F * t);
+            float fade = a * (0.7F - 0.45F * tp);
             if (thorn) {
                 blade(c, px, y, pz, px + u * 0.25F, py, pz + v * 0.25F, len * 0.3F, color, fade * 0.8F);
                 blade(c, px, y + 0.02F, pz, px, py + len, pz, len * 0.22F, color, fade);
@@ -828,10 +836,27 @@ public final class FxShapes {
         if (alpha <= 0.003F || radius <= 0.0F) {
             return;
         }
-        float inner = Math.max(0.02F, radius - width);
+        float width2 = Math.max(0.02F, width);
         // 环所在平面的两根轴：贴地 = 世界 X/Z，否则 = 画布的 right/up
         float ax = ground ? 1.0F : c.rx(), ay = ground ? 0.0F : c.ry(), az = ground ? 0.0F : c.rz();
         float bx = ground ? 0.0F : c.ux(), by = ground ? 0.0F : c.uy(), bz = ground ? 1.0F : c.uz();
+        annulus(c, x, y, z, Math.max(0.02F, radius - width2), radius, color, alpha, segments,
+                ax, ay, az, bx, by, bz);
+        // 两道向外的软边（源包的 band4 = exp(-|d| * w)）：只有本体时一圈在远处就是
+        // 一根描线，加完才像有厚度的光带。叠加是加法混合，中心不会变脏。
+        annulus(c, x, y, z, radius, radius + width2 * 1.5F, color, alpha * 0.30F, segments,
+                ax, ay, az, bx, by, bz);
+        annulus(c, x, y, z, radius + width2 * 1.5F, radius + width2 * 3.4F, color, alpha * 0.11F,
+                Math.max(12, segments / 2), ax, ay, az, bx, by, bz);
+    }
+
+    /** {@link #ringAt} 的一段圆环：内半径 inner、外半径 outer，铺在 (a, b) 张成的平面里。 */
+    private static void annulus(Canvas c, float x, float y, float z, float inner, float outer,
+                                int color, float alpha, int segments,
+                                float ax, float ay, float az, float bx, float by, float bz) {
+        if (alpha <= 0.003F || outer <= inner) {
+            return;
+        }
         for (int i = 0; i < segments; i++) {
             double a0 = i * Math.PI * 2.0D / segments;
             double a1 = (i + 1) * Math.PI * 2.0D / segments;
@@ -839,8 +864,8 @@ public final class FxShapes {
             float s0 = (float) Math.sin(a0);
             float c1 = (float) Math.cos(a1);
             float s1 = (float) Math.sin(a1);
-            float o0 = c0 * radius, p0 = s0 * radius;
-            float o1 = c1 * radius, p1 = s1 * radius;
+            float o0 = c0 * outer, p0 = s0 * outer;
+            float o1 = c1 * outer, p1 = s1 * outer;
             float i0 = c0 * inner, q0 = s0 * inner;
             float i1 = c1 * inner, q1 = s1 * inner;
             quad4(c,
@@ -885,7 +910,7 @@ public final class FxShapes {
                 x0 + p.x() * hw, y0 + p.y() * hw, z0 + p.z() * hw, color, alpha);
     }
 
-    /** 等宽带：弧刃的一段、蛛丝、折线雷的本体都用它。 */
+    /** 等宽带：弧刃的一段、蛛丝、折线雷的本体都用它；外侧再摊一道淡边才不像描线。 */
     private static void band(Canvas c, float x0, float y0, float z0, float x1, float y1, float z1,
                              float w, int color, float alpha) {
         float dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
@@ -893,6 +918,16 @@ public final class FxShapes {
             return;
         }
         Vec p = widthDir(c, dx, dy, dz);
+        strip(c, x0, y0, z0, x1, y1, z1, w, color, alpha, p);
+        strip(c, x0, y0, z0, x1, y1, z1, w * 2.2F, color, alpha * 0.28F, p);
+    }
+
+    /** 沿 {@code p} 摊开半宽 {@code w} 的一片带。 */
+    private static void strip(Canvas c, float x0, float y0, float z0, float x1, float y1, float z1,
+                              float w, int color, float alpha, Vec p) {
+        if (alpha <= 0.003F) {
+            return;
+        }
         float px = p.x() * w, py = p.y() * w, pz = p.z() * w;
         quad4(c, x0 - px, y0 - py, z0 - pz, x1 - px, y1 - py, z1 - pz,
                 x1 + px, y1 + py, z1 + pz, x0 + px, y0 + py, z0 + pz, color, alpha);
@@ -997,6 +1032,18 @@ public final class FxShapes {
         if (len < 1.0E-4F || alpha <= 0.003F) {
             return;
         }
+        // 本体 + 两道两侧衰减的软边：刻度与描边只有本体时，站远一点整圈就成铅笔画的
+        floorStrip(c, x0, z0, x1, z1, y, dx, dz, len, w, color, alpha);
+        floorStrip(c, x0, z0, x1, z1, y, dx, dz, len, w * 2.3F, color, alpha * 0.32F);
+        floorStrip(c, x0, z0, x1, z1, y, dx, dz, len, w * 4.6F, color, alpha * 0.11F);
+    }
+
+    /** {@link #floorBar} 的一道：半宽 {@code w}，垂直方向取水平切线的法线。 */
+    private static void floorStrip(Canvas c, float x0, float z0, float x1, float z1, float y,
+                                   float dx, float dz, float len, float w, int color, float alpha) {
+        if (alpha <= 0.003F) {
+            return;
+        }
         float px = -dz / len * w;
         float pz = dx / len * w;
         quad4(c, x0 + px, y, z0 + pz, x1 + px, y, z1 + pz, x1 - px, y, z1 - pz, x0 - px, y, z0 - pz,
@@ -1052,5 +1099,16 @@ public final class FxShapes {
         h = (h ^ (h >>> 13)) * 1274126177;
         h = h ^ (h >>> 16);
         return (h & 0xFFFFFF) / 16777216.0F;
+    }
+
+    /**
+     * 逐实例错拍（源包每层的 {@code delay} + {@code frac(j * 0.618)} 打散）。
+     *
+     * <p>整层用同一个 {@code t} 时，一蓬碎光会「整块蹦出来」再整块消失；把每枚的时间轴按
+     * 它的随机数平移 {@code span}，出场与消散才连成一片。返回负数 = 这一枚还没到出场时间。</p>
+     */
+    private static float stagger(float t, float rand, float span) {
+        float s = (t - span * rand) / (1.0F - span);
+        return s <= 0.0F ? -1.0F : Math.min(1.0F, s);
     }
 }

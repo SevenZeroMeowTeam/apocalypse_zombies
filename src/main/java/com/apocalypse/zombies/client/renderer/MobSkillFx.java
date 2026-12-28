@@ -98,14 +98,14 @@ public final class MobSkillFx {
                 (float) up.x, (float) up.y, (float) up.z,
                 (float) look.x, (float) look.y, (float) look.z, true, time);
         for (FxEliteZombie mob : mobs) {
-            renderMob(canvas, mob, brightness, event.getPartialTick());
+            renderMob(canvas, mob, brightness, event.getPartialTick(), eye);
         }
         buffers.endBatch(RenderType.debugQuads());
         pose.popPose();
     }
 
     private static void renderMob(FxShapes.Canvas canvas, FxEliteZombie mob, float brightness,
-            float partialTick) {
+            float partialTick, Vec3 eye) {
         EliteAbility ability = mob.getAbility();
         float overall = mob.fxProgress(partialTick);
         if (ability.isIdle() || overall < 0.0F) {
@@ -166,7 +166,12 @@ public final class MobSkillFx {
                     break;
                 }
             }
-            FxShapes.draw(canvas, layer, Math.max(0.0F, local), strength,
+            // 贴脸淡出（源包 Grain.place 里的 sat((dist - .21) / .72)）：相机钻进图元内部时，
+            // 一整面不透明的光板糊住屏幕比特效本身难看得多。留 0.35 的底，正常距离该亮还是亮。
+            double nx = px - eye.x, ny = py - eye.y, nz = pz - eye.z;
+            double near = Math.sqrt(nx * nx + ny * ny + nz * nz);
+            float nearFade = 0.35F + 0.65F * Math.max(0.0F, Math.min(1.0F, (float) ((near - 1.10D) / 1.30D)));
+            FxShapes.draw(canvas, layer, Math.max(0.0F, local), strength * nearFade,
                     (float) px, (float) py, (float) pz, (float) dx, (float) dy, (float) dz);
         }
     }
