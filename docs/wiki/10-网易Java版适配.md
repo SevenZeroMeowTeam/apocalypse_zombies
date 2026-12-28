@@ -84,6 +84,35 @@
 > 以上仍是**离线字节码级**结论：**没有真机目视**。验收照 §三：MCStudio 里完全退出再启动，读 DEBUG 日志的
 > `Found valid mod file apocalypse_zombies-6.15.0-netease.jar` + `Found 0 mod requirements missing` 两条。
 
+> **追加（6.18.0，2026-12-28）**：本线 rebase 跟进 main（6.15.0 → 6.18.0，含 6.16 两只精英女僵尸与表驱动特效、
+> 6.17 特效去线性化 + 精英光环、6.18 逐层时间轴窗口与包络族）。重放方式
+> `git rebase --onto 6c10b12 aa901df feat/netease-6.4.1`：5 个提交里 `afcaa2f`（API 面门禁）被 git 判「patch 已在上游」
+> 自动丢弃 —— 核对过 `tools/check_netease_api.py` 的 blob 两边同为 `d185372`，main 在 6.16/6.17 里已经收了它；
+> 剩 4 条逐条比对 `git diff <old>^ <old>` vs `git diff <new>^ <new>`（忽略 `index` 行与 `@@` 行号）
+> **增删行完全一致**，其中链接修复那条只因本文档变长而 @@ 起点不同。旧端 `7ff34e3` 由 tag `v6.15.0-netease`
+> 与本地 `backup/netease-6.15.0-7ff34e3` 双重保住，force-push 不丢东西。
+>
+> **三道门禁第一次就全绿，这三个版本没有新增一处需要改代码的兼容问题**：
+> `check_netease_api.py --since afcaa2f` → 72 个 forge import 零缺失、33 个改动源文件涉及的 38 个 forge 类里
+> 31 个做了成员差集（7 个同版本构件跳过）、47.4.0-only 成员**零命中**，4 项判定全过；
+> `check_netease_link.py` → 出货包 **1670 条**原版成员引用（比 6.15.0 的 1658 条多 12 条）、380 个被点名类、
+> 索引 516 个类，**0 条解析不到**、0 个类整体缺场；`deploy_netease.py --no-build --no-deploy` → 包内自检
+> **12 项全过**（本轮**未装机**，所以部署与验收那几项没跑，不是 6.15.0 那种 15 项）。
+> 6.16~6.18 的新代码没有再踩 §6.15.0 那两个坑：新类的 `ResourceLocation` 走 `util/RLs`，弓手仍用显式类型参数。
+>
+> 产物：`build/netease/apocalypse_zombies-6.18.0-netease.jar`（**41,407,418 B · 947 条目 · 380 个 class**，
+> md5 `561240b9baaf…`，与 `build/libs/apocalypse_zombies-6.18.0.jar` **逐字节相同**）+ 并列安装的
+> `geckolib-forge-1.20.1-4.8.4.jar`（443 条目 · md5 `69531785e71b…`）。工作树里那个只剩注释的
+> `command/RecipeProbeCommand.java` 仍未跟踪（探针类会让网易端进世界即被静默终止，2026-12-24 实证），
+> 已确认 jar 里没有 `RecipeProbe` 类。
+>
+> **仍未真机验证**：本轮只出包、没装客户端。验收照 §三读两条 DEBUG 日志，文件名换成
+> `apocalypse_zombies-6.18.0-netease.jar`。另给「核验认条目数 + 逐条目 CRC」那条补个实证：跨机器比 jar 时，
+> 本机 Windows 与云端 Linux 的差 = `MANIFEST.MF` 的 `Implementation-Timestamp` + 过 `processResources` expand 的
+> 文本资源写**平台行尾**（6.18.0 实测 88 条不同：1 条 manifest + 87 条 CRLF↔LF，`kar98k.json` 1875 B vs 2020 B）；
+> 两台 Linux CI 之间还有 5 个 `.class` 的 javac 布局差（JDK 补丁号不同），而源码树 sha 完全相同
+> （`9cfd3ad`）⇒ 这类差异是工具链噪声，别当成代码不同。
+
 - **网易产物**：`build/netease/apocalypse_zombies-1.1.46-netease.jar`（2,072,194 B · 259 条目），由 `neteaseJar`
   （Copy 改名，**不重新打包**）产出 ⇒ 与 `build/libs/apocalypse_zombies-1.1.46.jar` **逐字节相同**
   （条目名集合相同、逐条目 CRC 全同 —— 脚本里是硬断言）。
