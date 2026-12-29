@@ -157,6 +157,31 @@
 > **教训：会装机 / 会改共享状态的脚本，别拿 `--help` 或乱猜的参数去试探，先读 `main()` 怎么解析参数。**
 > 验收照 §三读两条 DEBUG 日志（完全退出再启动，`latest.log` 是 INFO 级没有模组发现段），文件名换成
 > `apocalypse_zombies-6.19.0-netease.jar`。
+>
+> **追加（自动补中文修复 + 重发，2026-12-29 晚）**：装机启动 3 次后查出**「模组本地自动翻译」在网易端整局失效** ——
+> `AutoLangPatch.read()` 把「读不到补丁表」当成结果缓存住了。`Minecraft#installBootstrapResources()` 那一轮
+> `mod_resources` 还没挂载，`getResource(apocalypse_zombies:auto_lang/entries.json)` 返回空（**文件确实在包里**，
+> 146,040 B），而 `table = Collections.emptyMap()` 加上开头的 `if (table != null) return;`，让后面每一轮重载、
+> 以及 `tickFallback()` 与 `ModConfigEvent` 两条兜底全部提前返回 —— 一次 miss 成了永久 miss。
+> 修法两件事：miss 时**留 null**（下一轮 `Reloading ResourceManager: vanilla, mod_resources` 自然重试；
+> 实测这一轮在 `Found 3 language providers` 之后约 16 s 到），并加 `openTable()` 从本模组 jar 直读
+> `/data/<ns>/<path>` 兜底（只用 JDK 的类加载器，不新增 forge/原版 API 面）；**真解析异常仍然缓存**，
+> 坏表没必要每轮重解。
+> 重发产物 `build/netease/apocalypse_zombies-6.19.0-netease.jar`：**41,435,950 B · 953 条目 · 385 个 class ·
+> md5 `e3b7c851156b…`**（取代 `450a977ddfcf…` 那份；`geckolib` 仍 `69531785e71b…`）。三道门禁对新包重跑：
+> api 4/4、link **1690 条 0 条未解析**（新引用的两个 `ResourceLocation` 访问器 reobf 成 `m_135827_` /
+> `m_135815_`，平台侧都在，所以条数不涨）、包内自检 16/16，包内版本仍是 `6.19.0-netease`。
+> 验收看 DEBUG 里出现 `[自动补中文] 补丁表载入：N 条（指纹 …）`，不再是「补丁表缺失」。
+>
+> **同一轮 A/B 顺带纠正了崩溃归因**：只把我们的 jar 从 `mods/` 挪走、留下 `geckolib`，客户端就走过原先的断点
+> 正常进世界（`Receiver: 8 2 / smid:2050` → `Loaded 2 advancements` → `Saving and pausing game...`）
+> ⇒「进世界 1 秒静默消失」的扳机在**我们 jar 里**，不是平台侧；12-24 老包同样消失只说明**不是 6.19.0 回归**。
+> 死亡仍然由 JVM 外部下手（无 FML 报告 / 无栈 / 无 `hs_err_pid*` / 无 WER，MCStudio 存活），
+> 而补中文这条子系统当晚是惰性的（miss → 空表 → `apply()` 直接返回），不是它杀的。
+> **另记一条构建坑**：`:jar` 会两次报 `Could not add file '…silver_bell.animation.json' to ZIP`，
+> 那文件 895,105 B 完好可读 —— 是 `processResources` 刚拷完时的瞬时文件锁，重试即可；但**失败的 `:jar`
+> 会删掉 `build/libs/<ver>.jar`**，随后 `neteaseJar` 就没有同源比对基准了，别只看退出码。
+> **这个修法只在网易线**，main 的同名文件仍带着老 bug，要 forward-port。
 
 - **网易产物**：`build/netease/apocalypse_zombies-1.1.46-netease.jar`（2,072,194 B · 259 条目），由 `neteaseJar`
   （Copy 改名，**不重新打包**）产出 ⇒ 与 `build/libs/apocalypse_zombies-1.1.46.jar` **逐字节相同**

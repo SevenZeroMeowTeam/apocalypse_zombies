@@ -59,7 +59,8 @@ import java.util.concurrent.Executor;
  * 重载（{@code Language.getInstance()} 那时还是空表兜底实例），而真正装载中文的那次
  * {@code reloadResources} 在进主菜单时才发生 —— 谁先谁后取决于注册顺序之外的加载细节。
  * 所以记住自己写进过哪个 {@code Map}，主线程 tick 发现语言表被换掉了就再补一次；
- * 换语言、F3+T 之后同理自动跟上。</p>
+ * 换语言、F3+T 之后同理自动跟上。同一轮读不到补丁表也不算失败（网易端实测引导期
+     * {@code mod_resources} 尚未挂载）：既不缓存「缺失」、留待下一轮重载重试，也从本模组 jar 兜底读一次。</p>
  *
  * <p><b>只管客户端显示</b>：不改任何物品、方块、实体数据，也不碰服务端（服务端不需要翻译）。
  * 关掉 {@code lang.auto_translate_mod_lang} 或把游戏语言切回非中文，名字立刻回到原样。</p>
@@ -139,17 +140,13 @@ public final class AutoLangPatch {
         if (table != null) {
             return;
         }
-        try {
-            Optional<Resource> found = resourceManager.getResource(TABLE);
-            if (found.isEmpty()) {
-                ApocalypseZombies.LOGGER.warn("[自动补中文] 补丁表缺失（{}），本次不补词条", TABLE);
-                table = Collections.emptyMap();
-                return;
+        try (InputStream in = openTable(resourceManager)) {
+            if (in == null) {
+                ApocalypseZombies.LOGGER.info(
+                        "[自动补中文] 这一轮资源包里没读到补丁表（{}），留到下一次重载再试", TABLE);
+                return;   // 不能缓存「找不到」，否则后面每一轮都被 if (table != null) 挡掉，整局都不补
             }
-            JsonObject root;
-            try (InputStream in = found.get().open()) {
-                root = GsonHelper.parse(new InputStreamReader(in, StandardCharsets.UTF_8));
-            }
+            JsonObject root = GsonHelper.parse(new InputStreamReader(in, StandardCharsets.UTF_8));
             Map<String, String> flat = new LinkedHashMap<>();
             for (Map.Entry<String, JsonElement> ns :
                     GsonHelper.getAsJsonObject(root, "namespaces").entrySet()) {
@@ -166,6 +163,26 @@ public final class AutoLangPatch {
             ApocalypseZombies.LOGGER.warn("[自动补中文] 补丁表读取失败，本次不补词条", e);
             table = Collections.emptyMap();
         }
+    }
+
+    /**
+     * 先按资源管理器读（正常路径）。读不到时直接从本模组 jar 兜底：
+     * {@code Minecraft#installBootstrapResources()} 那一轮里 mod_resources 可能还没挂上，
+     * 而这份表是随 jar 打包的静态内容，跟资源包挂载顺序无关。
+     *
+     * <p>兜底只用 JDK 的类加载器，不引新的 forge/原版 API 面（网易端那些面要过门禁）。</p>
+     */
+    private static InputStream openTable(ResourceManager resourceManager) {
+        try {
+            Optional<Resource> found = resourceManager.getResource(TABLE);
+            if (found.isPresent()) {
+                return found.get().open();
+            }
+        } catch (Exception e) {
+            ApocalypseZombies.LOGGER.warn("[自动补中文] 资源管理器读补丁表失败，改用 jar 直读", e);
+        }
+        return AutoLangPatch.class.getResourceAsStream(
+                "/data/" + TABLE.getNamespace() + "/" + TABLE.getPath());
     }
 
     /** 把补丁表里那些「谁都没给过中文」的键补进语言表。任何失败只 warn，不影响进游戏。 */
