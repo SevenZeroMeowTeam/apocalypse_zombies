@@ -3,13 +3,14 @@ package com.apocalypse.zombies.entity.ai;
 import java.util.EnumSet;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.phys.Vec3;
 
 import com.apocalypse.zombies.Config;
 import com.apocalypse.zombies.entity.CatGirlCrafting;
-import com.apocalypse.zombies.entity.CatGirlEntity;
+import com.apocalypse.zombies.entity.worker.WorkerHost;
 import com.apocalypse.zombies.entity.CatGirlStation;
 
 /**
@@ -19,12 +20,12 @@ import com.apocalypse.zombies.entity.CatGirlStation;
  * <p>为什么要有这个目标而不是就地空手做：主人的「她应该像玩家一样操作」——
  * 玩家不会站在野外空手摆 3×3，而是走到台子前。这个目标只负责<b>到位</b>：
  * 真正的制作仍然由 {@code CatGirlCrafting.tick} 负责，它只在
- * {@link CatGirlEntity#isAtStation} 成立时才动手（见那边的站台门槛）。</p>
+ * {@link WorkerHost#isAtStation} 成立时才动手（见那边的站台门槛）。</p>
  *
  * <p><b>不会卡死</b>：就近没台子、又不许自己做时，制作那一侧会退回老行为（就地做），
  * 这个目标只是找不到目标而已 —— 不做任何破坏性的事。</p>
  */
-public class CatGirlStationGoal extends Goal {
+public class CatGirlStationGoal<W extends Mob & WorkerHost> extends Goal {
 
     /** 到位的判定距离（格）。 */
     private static final double REACH = 3.5D;
@@ -35,17 +36,21 @@ public class CatGirlStationGoal extends Goal {
     /** 自作自用的站台，认定有效期（tick）—— 够她做几十件东西，又不至于走开了还认。 */
     private static final int SELF_MADE_STATION_TICKS = 2400;
 
-    private final CatGirlEntity cat;
+    private final W cat;
     private int scanCooldown;
     private BlockPos target;
 
-    public CatGirlStationGoal(CatGirlEntity cat) {
+    public CatGirlStationGoal(W cat) {
         this.cat = cat;
         this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
     }
 
     @Override
     public boolean canUse() {
+        // 银铃 / 猫耳娘共用这批目标：本线总开关关掉、或她还没和人缔约，一律不接管
+        if (!this.cat.workerEnabled() || !this.cat.isBonded()) {
+            return false;
+        }
         if (!Config.CAT_GIRL_STATION_USE.get() || !this.cat.isAutoJob()) {
             return false;
         }

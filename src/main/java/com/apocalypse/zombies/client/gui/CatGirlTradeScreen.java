@@ -7,9 +7,13 @@ import net.minecraft.world.item.ItemStack;
 
 import com.apocalypse.zombies.entity.CatGirlEntity;
 import com.apocalypse.zombies.entity.menu.CatGirlTradeMenu;
+import com.apocalypse.zombies.entity.worker.WorkerHost;
 
 /**
- * 猫耳娘交易界面。
+ * 工作台界面（猫耳娘与银铃共用一张）。
+ *
+ * <p>布局、配色、槽位坐标完全一样，只有文案跟着宿主的
+ * {@link WorkerHost#langNamespace()} 走 —— 银铃打开时标题下面写的是「银铃的背包」那一套词条。</p>
  *
  * <p>不挂 GUI 贴图，背景与槽框全部用 {@code fill()} 现画 —— 这是一张布局独有的菜单，
  * 为它养一张 176×166 的 PNG 不如把坐标写进代码里，改布局时也没有「贴图对不上槽位」
@@ -72,17 +76,18 @@ public class CatGirlTradeScreen extends net.minecraft.client.gui.screens.invento
     @Override
     protected void renderLabels(GuiGraphics guiGraphics, int mouseX, int mouseY) {
         guiGraphics.drawString(this.font, this.title, 8, 6, LABEL_DARK, false);
-        guiGraphics.drawString(this.font, Component.translatable("cat_girl.trade.give"), 22, 42, LABEL_DARK, false);
-        guiGraphics.drawString(this.font, Component.translatable("cat_girl.trade.reward"), 76, 42, LABEL_DARK, false);
-        guiGraphics.drawString(this.font, Component.translatable("cat_girl.trade.stock",
-                CatGirlEntity.GOODS_BACKPACK, CatGirlEntity.GOODS_HOTBAR),
+        String ns = this.menu.langNamespace() + ".trade.";
+        guiGraphics.drawString(this.font, Component.translatable(ns + "give"), 22, 42, LABEL_DARK, false);
+        guiGraphics.drawString(this.font, Component.translatable(ns + "reward"), 76, 42, LABEL_DARK, false);
+        guiGraphics.drawString(this.font, Component.translatable(ns + "stock",
+                WorkerHost.GOODS_BACKPACK, WorkerHost.GOODS_HOTBAR),
                 CatGirlTradeMenu.goodsSlotX(0), 104, LABEL_DARK, false);
-        guiGraphics.drawString(this.font, Component.translatable("cat_girl.trade.order"), 128, 80, LABEL_DARK, false);
-        guiGraphics.drawString(this.font, Component.translatable("cat_girl.trade.order_fee",
+        guiGraphics.drawString(this.font, Component.translatable(ns + "order"), 128, 80, LABEL_DARK, false);
+        guiGraphics.drawString(this.font, Component.translatable(ns + "order_fee",
                 this.menu.getCraftFee()), 128, 100, PRICE_GOLD, false);
 
         // 库存价格：按价值 × 数量，压在格子右下角（一格里画 36 行标签没地方放，金字带阴影压在物品上最省地方）
-        CatGirlEntity cat = this.menu.getCatGirl();
+        WorkerHost cat = this.menu.getHost();
         if (cat != null) {
             for (int i = 0; i < CatGirlTradeMenu.GOODS_COUNT; i++) {
                 ItemStack stack = cat.getGoods().getItem(i);

@@ -147,7 +147,7 @@ stages:
         # Gitee 制品版本号是四位且仓库内唯一，和 mod_version 不同体系：这里是
         # 首发版本，之后每次发布 Gitee 自动把末位 +1（autoIncrement）。注意
         # 发布动作会在 Gitee 仓库上打一个 v<四位版本号> 的 Tag，这是平台行为。
-        version: '6.18.0.0'
+        version: '6.19.0.0'
         autoIncrement: true
 triggers:
   push:

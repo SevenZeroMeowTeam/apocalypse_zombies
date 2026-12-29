@@ -1,8 +1,9 @@
 package com.apocalypse.zombies.entity.ai;
 
 import com.apocalypse.zombies.Config;
-import com.apocalypse.zombies.entity.CatGirlEntity;
+import com.apocalypse.zombies.entity.worker.WorkerHost;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.phys.Vec3;
 
@@ -20,7 +21,7 @@ import java.util.EnumSet;
  *   <li>到位就停，不围着主人转圈（主人被围时原地打转最碍事）。</li>
  * </ul>
  */
-public class CatGirlEscortGoal extends Goal {
+public class CatGirlEscortGoal<W extends Mob & WorkerHost> extends Goal {
 
     /** 认账的半径（格）：主人被打的地点太远就交给跟随逻辑，不追到天边。 */
     private static final double RANGE = 24.0D;
@@ -30,19 +31,23 @@ public class CatGirlEscortGoal extends Goal {
 
     private static final double SPEED = 1.35D;
 
-    private final CatGirlEntity cat;
+    private final W cat;
 
-    public CatGirlEscortGoal(CatGirlEntity cat) {
+    public CatGirlEscortGoal(W cat) {
         this.cat = cat;
         this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
     }
 
     @Override
     public boolean canUse() {
+        // 银铃 / 猫耳娘共用这批目标：本线总开关关掉、或她还没和人缔约，一律不接管
+        if (!this.cat.workerEnabled() || !this.cat.isBonded()) {
+            return false;
+        }
         if (!Config.CAT_GIRL_ESCORT.get()) {
             return false;
         }
-        LivingEntity owner = this.cat.getOwner();
+        LivingEntity owner = this.cat.workerOwner();
         LivingEntity attacker = owner == null ? null : owner.getLastHurtByMob();
         if (attacker == null || !attacker.isAlive() || !owner.isAlive()) {
             return false;
@@ -65,7 +70,7 @@ public class CatGirlEscortGoal extends Goal {
 
     @Override
     public void tick() {
-        LivingEntity owner = this.cat.getOwner();
+        LivingEntity owner = this.cat.workerOwner();
         if (owner == null) {
             return;
         }

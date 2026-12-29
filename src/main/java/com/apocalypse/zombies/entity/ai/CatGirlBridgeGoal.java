@@ -1,8 +1,9 @@
 package com.apocalypse.zombies.entity.ai;
 
 import com.apocalypse.zombies.Config;
-import com.apocalypse.zombies.entity.CatGirlEntity;
+import com.apocalypse.zombies.entity.worker.WorkerHost;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.core.Direction;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -26,7 +27,7 @@ import java.util.EnumSet;
  *   <li>触发条件和她卡住一致：正在导航 + 水平碰撞持续 —— 正常走路时不会乱铺路。</li>
  * </ul>
  */
-public class CatGirlBridgeGoal extends Goal {
+public class CatGirlBridgeGoal<W extends Mob & WorkerHost> extends Goal {
 
     /** 卡住多久才开始铺（比开路略短：过沟比砸墙更常见）。 */
     private static final int STUCK_TICKS = 18;
@@ -34,17 +35,21 @@ public class CatGirlBridgeGoal extends Goal {
     /** 铺一格的间隔。 */
     private static final int COOLDOWN = 25;
 
-    private final CatGirlEntity cat;
+    private final W cat;
     private int stuckTicks;
     private int cooldown;
 
-    public CatGirlBridgeGoal(CatGirlEntity cat) {
+    public CatGirlBridgeGoal(W cat) {
         this.cat = cat;
         this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
     }
 
     @Override
     public boolean canUse() {
+        // 银铃 / 猫耳娘共用这批目标：本线总开关关掉、或她还没和人缔约，一律不接管
+        if (!this.cat.workerEnabled() || !this.cat.isBonded()) {
+            return false;
+        }
         if (!Config.CAT_GIRL_BRIDGE.get() || this.cooldown > 0) {
             if (this.cooldown > 0) {
                 this.cooldown--;

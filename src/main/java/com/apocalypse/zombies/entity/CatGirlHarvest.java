@@ -6,6 +6,8 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 import net.minecraft.core.BlockPos;
+import com.apocalypse.zombies.entity.worker.WorkerHost;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -185,8 +187,44 @@ public final class CatGirlHarvest {
                 || state.is(Blocks.POWDER_SNOW);
     }
 
+    // ------------------------------------------------------------ 劳作目标判定（两条载体共用）
+
+    /** 伐木目标：原木（保护名单 / 容器类仍然一律不碰）。 */
+    public static boolean isLogAt(LevelReader level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        return state.is(BlockTags.LOGS) && isMineable(level, pos, state, protectedExtra());
+    }
+
+    /**
+     * 自主挖矿目标：原来只认矿石；{@code mine_all} 打开后连土 / 沙 / 砾 / 石头 / 树叶都算
+     * —— 但**只认自然方块**，免得她把主人的房子当成矿脉。
+     */
+    public static boolean isMineTargetAt(LevelReader level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        if (!isMineable(level, pos, state, protectedExtra())) {
+            return false;
+        }
+        if (isOre(state)) {
+            return true;
+        }
+        return Config.CAT_GIRL_MINE_ALL.get() && isNaturalTarget(state);
+    }
+
+    /**
+     * 一键挖掘订单的目标：只要是她点的那一种、且没进保护名单。
+     *
+     * <p>比自主挖矿宽 —— 泥土 / 木头 / 树叶 / 玻璃都接单，因为这是主人明确点的名。</p>
+     */
+    public static <W extends Mob & WorkerHost> boolean isOrderTargetAt(W cat, LevelReader level, BlockPos pos) {
+        if (!cat.hasMineOrder()) {
+            return false;
+        }
+        BlockState state = level.getBlockState(pos);
+        return cat.matchesMineOrder(state) && isMineable(level, pos, state, protectedExtra());
+    }
+
     /** 按方块该用的工具，把她库存里对口的那把换到手上（没有就不动）。 */
-    public static void equipFor(CatGirlEntity cat, BlockState state) {
+    public static <W extends Mob & WorkerHost> void equipFor(W cat, BlockState state) {
         ItemStack held = cat.getMainHandItem();
         if (!held.isEmpty() && held.isCorrectToolForDrops(state)) {
             return;
@@ -203,7 +241,7 @@ public final class CatGirlHarvest {
     }
 
     /** 她要的那类工具在不在库存里（不动库存，只判断）？ */
-    public static boolean hasToolFor(CatGirlEntity cat, BlockState state) {
+    public static <W extends Mob & WorkerHost> boolean hasToolFor(W cat, BlockState state) {
         ItemStack held = cat.getMainHandItem();
         if (!held.isEmpty() && held.isCorrectToolForDrops(state)) {
             return true;
@@ -212,7 +250,7 @@ public final class CatGirlHarvest {
     }
 
     /** 破坏并收走产物（全功能工具的唯一出口：伐木 / 挖矿 / 开路 / 一键挖掘都走这里）。 */
-    public static boolean breakAndCollect(CatGirlEntity cat, BlockPos pos, Predicate<BlockState> stillValid) {
+    public static <W extends Mob & WorkerHost> boolean breakAndCollect(W cat, BlockPos pos, Predicate<BlockState> stillValid) {
         if (!(cat.level() instanceof ServerLevel server)) {
             return false;
         }
