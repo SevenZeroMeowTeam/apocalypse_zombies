@@ -70,7 +70,7 @@ AUTOPACK_CLIPS = {
     'midnight_braid': ['idle', 'walk', 'run', 'swing_hand', 'JabCross', 'FrontKick'],
 }
 
-EXPECTED_CONFIGS = 295   # 6.17.0：精英持续光环 2 条（293→295，[specials] 的 elite_aura_*）；上一笔：6.15.0 神话工具拆不可破坏方块 17 条（276→293，[mythic_tool] 整段）
+EXPECTED_CONFIGS = 308   # 6.19.0：银铃接上干活大脑 9 条（295→304，[silver_bell] 整段：worker/follow/auto_job/pickup/auto_equip/no_durability/auto_craft/smelt/give_back）；上一笔：6.17.0 精英持续光环 2 条（293→295，[specials] 的 elite_aura_*）
 FAILS = []
 
 

@@ -1,8 +1,8 @@
 package com.apocalypse.zombies.ai;
 
 import com.apocalypse.zombies.entity.CatGirlCrafting;
-import com.apocalypse.zombies.entity.CatGirlEntity;
 import com.apocalypse.zombies.entity.CatGirlRecipeTable;
+import com.apocalypse.zombies.entity.worker.WorkerHost;
 
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -39,6 +39,16 @@ public final class CatGirlAiPrompt {
                     + "规则：一次只能做一件事；不许输出 JSON 以外的任何字符、不许输出思考过程；"
                     + "reply 必须是中文；不要编造物品 id；玩家要求你做不到的事（给物品、改天气、传送），"
                     + "就把 action 设成 say 并在 reply 里说明做不到。";
+
+    /**
+     * 换个称谓的人设串（银铃不是猫耳娘，但她俩的规矩一模一样）。
+     *
+     * <p>只换名字，规则、键名、少样本一个字不动 —— 实测过改措辞会让 4B 级的模型行为漂移，
+     * 换个称谓不会。</p>
+     */
+    public static String system(String who) {
+        return SYSTEM.replace("猫耳娘", who);
+    }
 
     /**
      * 少样本示范。1.5B 级模型没有例子就会把玩家的话原样复读回来（实测过），
@@ -199,7 +209,8 @@ public final class CatGirlAiPrompt {
     /**
      * 这一轮的「用户消息」：三行，格式和少样本严格一致（格式一飘小模型就跟着飘）。
      */
-    public static String userTurn(CatGirlEntity cat, ServerPlayer player, String text, List<String> candidates) {
+    public static <W extends Mob & WorkerHost> String userTurn(W cat, ServerPlayer player,
+                                                String text, List<String> candidates) {
         return "可做的东西列表: " + jsonArray(candidates) + "\n她当前：" + state(cat, player) + "\n玩家说：" + text;
     }
 
@@ -215,7 +226,7 @@ public final class CatGirlAiPrompt {
     }
 
     /** 她现在的状态串：工种 / 药量 / 位置 / 附近敌人 / 背包摘要 / 主人情况。 */
-    private static String state(CatGirlEntity cat, ServerPlayer player) {
+    private static <W extends Mob & WorkerHost> String state(W cat, ServerPlayer player) {
         StringBuilder sb = new StringBuilder();
         sb.append("工种=").append(cat.getJob().name());
         sb.append(cat.isAutoJob() ? "（自主 开）" : "（自主 关，你手动给她定的）");

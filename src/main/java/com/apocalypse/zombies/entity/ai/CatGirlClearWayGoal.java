@@ -1,8 +1,9 @@
 package com.apocalypse.zombies.entity.ai;
 
 import com.apocalypse.zombies.Config;
-import com.apocalypse.zombies.entity.CatGirlEntity;
+import com.apocalypse.zombies.entity.worker.WorkerHost;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -27,10 +28,10 @@ import java.util.EnumSet;
  *       不是见树就砍 —— 那归 {@link WorkBlockGoal}。</li>
  * </ul>
  *
- * <p>产出照旧走 {@link CatGirlEntity#harvestBlockHard}：和伐木/挖矿同一套掉落规则
+ * <p>产出照旧走 {@link WorkerHost#harvestBlockHard}：和伐木/挖矿同一套掉落规则
  * （含 {@code always_drops}），所以「她挖什么都有产物」这条不会被开路行为绕过去。</p>
  */
-public class CatGirlClearWayGoal extends Goal {
+public class CatGirlClearWayGoal<W extends Mob & WorkerHost> extends Goal {
 
     /** 水平碰撞持续这么多 tick 才算卡住（太短会和正常走路时的贴墙摩擦混淆）。 */
     private static final int STUCK_TICKS = 25;
@@ -41,19 +42,23 @@ public class CatGirlClearWayGoal extends Goal {
     /** 硬度上限：超过就不砸（黑曜石 50 / 远古残骸 30 都在这之上）。 */
     private static final float MAX_HARDNESS = 3.0F;
 
-    private final CatGirlEntity cat;
+    private final W cat;
     private int stuckTicks;
     private int cooldown;
     private BlockPos breaking;
     private int breakTicks;
 
-    public CatGirlClearWayGoal(CatGirlEntity cat) {
+    public CatGirlClearWayGoal(W cat) {
         this.cat = cat;
         this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
     }
 
     @Override
     public boolean canUse() {
+        // 银铃 / 猫耳娘共用这批目标：本线总开关关掉、或她还没和人缔约，一律不接管
+        if (!this.cat.workerEnabled() || !this.cat.isBonded()) {
+            return false;
+        }
         if (!Config.CAT_GIRL_CLEAR_WAY.get() || this.cooldown > 0) {
             if (this.cooldown > 0) {
                 this.cooldown--;
@@ -95,7 +100,7 @@ public class CatGirlClearWayGoal extends Goal {
         this.breaking = null;
         this.stuckTicks = 0;
         this.cooldown = COOLDOWN;
-        this.cat.setAction(CatGirlEntity.ACTION_NONE, 0);
+        this.cat.setAction(WorkerHost.ACTION_NONE, 0);
     }
 
     @Override
@@ -105,15 +110,15 @@ public class CatGirlClearWayGoal extends Goal {
         }
         var center = net.minecraft.world.phys.Vec3.atCenterOf(this.breaking);
         this.cat.getLookControl().setLookAt(center.x, center.y, center.z, 30.0F, 30.0F);
-        this.cat.holdAction(this.cat.getJob() == CatGirlEntity.Job.LUMBER
-                ? CatGirlEntity.ACTION_CHOP : CatGirlEntity.ACTION_MINE);
+        this.cat.holdAction(this.cat.getJob() == WorkerHost.Job.LUMBER
+                ? WorkerHost.ACTION_CHOP : WorkerHost.ACTION_MINE);
 
         if (++this.breakTicks >= this.breakTicksNeeded()) {
             BlockPos pos = this.breaking;
             this.cat.getNavigation().stop();
             this.cat.harvestBlockHard(pos, this.cat.getMainHandItem().is(net.minecraft.tags.ItemTags.AXES));
             this.breaking = null;
-            this.cat.setAction(CatGirlEntity.ACTION_NONE, 0);
+            this.cat.setAction(WorkerHost.ACTION_NONE, 0);
         }
     }
 

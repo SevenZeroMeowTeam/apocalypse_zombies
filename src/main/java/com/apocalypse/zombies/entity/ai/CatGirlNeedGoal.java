@@ -1,8 +1,9 @@
 package com.apocalypse.zombies.entity.ai;
 
 import com.apocalypse.zombies.Config;
-import com.apocalypse.zombies.entity.CatGirlEntity;
+import com.apocalypse.zombies.entity.worker.WorkerHost;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.item.ItemStack;
@@ -22,7 +23,7 @@ import net.minecraftforge.common.Tags;
  * </ol>
  *
  * <h2>为什么它不抢执行权</h2>
- * <p>这个 Goal 不带 MOVE / LOOK 标记 —— 它只改 {@link CatGirlEntity#getJob()}，
+ * <p>这个 Goal 不带 MOVE / LOOK 标记 —— 它只改 {@link WorkerHost#getJob()}，
  * 真正干活的是 {@link WorkBlockGoal} / 战斗那几条。所以「让它自己选题」和
  * 「让它去执行」是两件事，互不干扰。</p>
  *
@@ -31,7 +32,7 @@ import net.minecraftforge.common.Tags;
  * 这里立刻闭嘴 —— 你要它砍树时它不会自作主张跑去挖矿。用
  * {@code /apocalypse catgirl auto} 把自动模式开回来。</p>
  */
-public class CatGirlNeedGoal extends Goal {
+public class CatGirlNeedGoal<W extends Mob & WorkerHost> extends Goal {
 
     /** 评估间隔（tick）。40 = 2 秒，够快也够安静。 */
     private static final int INTERVAL = 40;
@@ -45,17 +46,21 @@ public class CatGirlNeedGoal extends Goal {
     /** 视为「有敌人」的半径（格）。 */
     private static final double THREAT_RADIUS = 12.0D;
 
-    private final CatGirlEntity cat;
+    private final W cat;
     private int cooldown;
 
-    public CatGirlNeedGoal(CatGirlEntity cat) {
+    public CatGirlNeedGoal(W cat) {
         this.cat = cat;
         // 刻意不取 MOVE / LOOK：它只做决策，不占执行权。
     }
 
     @Override
     public boolean canUse() {
-        return Config.CAT_GIRL_AUTO_JOB.get() && this.cat.isTame() && this.cat.isAutoJob();
+        // 银铃 / 猫耳娘共用这批目标：本线总开关关掉、或她还没和人缔约，一律不接管
+        if (!this.cat.workerEnabled() || !this.cat.isBonded()) {
+            return false;
+        }
+        return this.cat.autoJobEnabled() && this.cat.isAutoJob();
     }
 
     @Override
@@ -73,24 +78,24 @@ public class CatGirlNeedGoal extends Goal {
     }
 
     private void decide() {
-        LivingEntity owner = this.cat.getOwner();
+        LivingEntity owner = this.cat.workerOwner();
         // 正在打人就别插手（战斗决策交给目标选择器与战斗 Goal）
         if (this.cat.getTarget() != null && this.cat.getTarget().isAlive()) {
             return;
         }
         if (owner != null && this.cat.distanceToSqr(owner) < 48.0D * 48.0D && this.threatNearby()) {
-            this.cat.setJob(CatGirlEntity.Job.FIGHT);
+            this.cat.setJob(WorkerHost.Job.FIGHT);
             return;
         }
         if (this.countTag(ItemTags.LOGS) < WANT_LOGS) {
-            this.cat.setJob(CatGirlEntity.Job.LUMBER);
+            this.cat.setJob(WorkerHost.Job.LUMBER);
             return;
         }
         if (this.countTag(Tags.Items.ORES) < WANT_ORES) {
-            this.cat.setJob(CatGirlEntity.Job.MINE);
+            this.cat.setJob(WorkerHost.Job.MINE);
             return;
         }
-        this.cat.setJob(CatGirlEntity.Job.FOLLOW);
+        this.cat.setJob(WorkerHost.Job.FOLLOW);
     }
 
     /** 周围有没有敌对生物（复用她认敌的那套判据，不会把友军算进来）。 */

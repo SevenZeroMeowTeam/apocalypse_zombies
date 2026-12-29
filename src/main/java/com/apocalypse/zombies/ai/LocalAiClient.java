@@ -1,8 +1,8 @@
 package com.apocalypse.zombies.ai;
 
 import com.apocalypse.zombies.Config;
-import com.apocalypse.zombies.entity.CatGirlEntity;
 import com.apocalypse.zombies.entity.CatGirlRecipeTable;
+import com.apocalypse.zombies.entity.worker.WorkerHost;
 import com.mojang.logging.LogUtils;
 
 import net.minecraft.ChatFormatting;
@@ -10,6 +10,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Mob;
 import org.slf4j.Logger;
 
 import java.net.URI;
@@ -101,8 +102,8 @@ public final class LocalAiClient {
 
     public static String statusLine() {
         StringBuilder sb = new StringBuilder();
-        sb.append("端点 ").append(Config.CAT_GIRL_AI_ENDPOINT.get());
-        sb.append(" · 模型 ").append(Config.CAT_GIRL_AI_MODEL.get());
+        sb.append("后端 ").append(AiBackend.describe());
+        sb.append(" · 模型 ").append(AiBackend.model());
         sb.append(Config.CAT_GIRL_AI_ENABLED.get() ? " · 已开启" : " · 已关闭");
         sb.append(Config.CAT_GIRL_AI_ACTIONS.get() ? " · 允许动手" : " · 只说话");
         sb.append(" · 连续失败 ").append(FAILS.get());
@@ -125,24 +126,31 @@ public final class LocalAiClient {
     // ------------------------------------------------------------------ 主流程
 
     /**
-     * 玩家对猫耳娘说了一句话。<b>必须在主线程调用</b>（要读实体、背包、周围生物）。
+     * 玩家对她（猫耳娘 / 银铃）说了一句话。<b>必须在主线程调用</b>（要读实体、背包、周围生物）。
+     *
+     * <p>泛型而不是交叉类型参数：Java 不允许把 {@code Mob & WorkerHost} 写在参数位置上，只有类型参数的
+     * 边界能表达「既是要读的原版实体、又是会干活的那位」。整条链路两条载体共用 —— 换的只有后端地址
+     * 与提示词里的人名，她的说话方式和能做的动作完全一致。</p>
      */
-    public static void ask(MinecraftServer server, ServerPlayer player, CatGirlEntity cat, String text) {
+    public static <W extends Mob & WorkerHost> void ask(MinecraftServer server, ServerPlayer player,
+                                                        W cat, String text) {
+        String who = "[" + cat.workerName() + "] ";
         if (!Config.CAT_GIRL_AI_ENABLED.get()) {
-            player.sendSystemMessage(Component.literal("[猫耳娘] ").withStyle(ChatFormatting.LIGHT_PURPLE)
-                    .append(Component.literal("我现在的脑子是关着的（配置 catgirl.ai_enabled）。")
-                            .withStyle(ChatFormatting.GRAY)));
+            tell(player, who, "我现在的脑子是关着的（配置 cat_girl.ai.enabled）。", ChatFormatting.GRAY);
+            return;
+        }
+        String missing = AiBackend.missing();
+        if (missing != null) {
+            tell(player, who, missing, ChatFormatting.GRAY);
             return;
         }
         if (coolingDown()) {
-            player.sendSystemMessage(Component.literal("[猫耳娘] ").withStyle(ChatFormatting.LIGHT_PURPLE)
-                    .append(Component.literal("……我刚连不上脑子，歇 " + remainingCooldownSeconds()
-                            + " 秒再叫我。（检查一下 LM Studio 起没起）").withStyle(ChatFormatting.GRAY)));
+            tell(player, who, "……我刚连不上脑子，歇 " + remainingCooldownSeconds()
+                    + " 秒再叫我。（检查一下 " + AiBackend.name() + " 起没起）", ChatFormatting.GRAY);
             return;
         }
         if (!IN_FLIGHT.add(player.getUUID())) {
-            player.sendSystemMessage(Component.literal("[猫耳娘] ").withStyle(ChatFormatting.LIGHT_PURPLE)
-                    .append(Component.literal("别急，我还在想上一句呢……").withStyle(ChatFormatting.GRAY)));
+            tell(player, who, "别急，我还在想上一句呢……", ChatFormatting.GRAY);
             return;
         }
 
@@ -155,28 +163,25 @@ public final class LocalAiClient {
         String userTurn = CatGirlAiPrompt.userTurn(cat, player, said, candidates);
         List<String[]> history = new ArrayList<>(HISTORY.getOrDefault(player.getUUID(), new ArrayDeque<>()));
 
-        String model = Config.CAT_GIRL_AI_MODEL.get();
+        String model = AiBackend.model();
         int maxTokens = Config.CAT_GIRL_AI_MAX_TOKENS.get();
         boolean jsonSchema = Config.CAT_GIRL_AI_JSON_SCHEMA.get();
         boolean prefill = Config.CAT_GIRL_AI_PREFILL.get();
+        String system = CatGirlAiPrompt.system(cat.workerName());
         // 两条请求体：带 prefill 的（主路）与不带的（服务端不收 prefill 时的退路）。
-        String withPrefill = LmStudioWire.requestBody(model, CatGirlAiPrompt.SYSTEM, CatGirlAiPrompt.FEWSHOT,
+        String withPrefill = LmStudioWire.requestBody(model, system, CatGirlAiPrompt.FEWSHOT,
                 history, userTurn, Config.CAT_GIRL_AI_NUM_CTX.get(), 0.2D, maxTokens, false,
                 jsonSchema, true);
-        String withoutPrefill = LmStudioWire.requestBody(model, CatGirlAiPrompt.SYSTEM, CatGirlAiPrompt.FEWSHOT,
+        String withoutPrefill = LmStudioWire.requestBody(model, system, CatGirlAiPrompt.FEWSHOT,
                 history, userTurn, Config.CAT_GIRL_AI_NUM_CTX.get(), 0.2D, maxTokens, false,
                 jsonSchema, false);
 
-        String endpoint = Config.CAT_GIRL_AI_ENDPOINT.get();
-        String url = LmStudioWire.chatUrl(endpoint);
         int timeoutMs = Config.CAT_GIRL_AI_TIMEOUT_MS.get();
         UUID playerId = player.getUUID();
-        UUID catId = cat.getUUID();
 
-        player.sendSystemMessage(Component.literal("[猫耳娘] ").withStyle(ChatFormatting.LIGHT_PURPLE)
-                .append(Component.literal("（她在想……）").withStyle(ChatFormatting.DARK_GRAY)));
+        tell(player, who, "（她在想……）", ChatFormatting.DARK_GRAY);
 
-        dispatch(server, playerId, catId, url, timeoutMs,
+        dispatch(server, playerId, who, cat, timeoutMs,
                 prefill ? withPrefill : withoutPrefill,
                 prefill ? withoutPrefill : null,
                 prefill, candidates, said);
@@ -189,9 +194,11 @@ public final class LocalAiClient {
      * @param prefillFallback prefill 被服务端顶回来时改用的请求体；{@code null} 表示不再重试
      * @param prefill     当前这轮用的是不是「带答案前缀」的请求体
      */
-    private static void dispatch(MinecraftServer server, UUID playerId, UUID catId, String url,
-                                 int timeoutMs, String body, String prefillFallback, boolean prefill,
-                                 List<String> candidates, String said) {
+    private static <W extends Mob & WorkerHost> void dispatch(MinecraftServer server, UUID playerId, String who,
+                                                              W cat, int timeoutMs, String body,
+                                                              String prefillFallback, boolean prefill,
+                                                              List<String> candidates, String said) {
+        String url = LmStudioWire.chatUrl(AiBackend.endpoint());
         HttpRequest request;
         try {
             request = HttpRequest.newBuilder(URI.create(url))
@@ -201,7 +208,7 @@ public final class LocalAiClient {
                     .build();
         } catch (RuntimeException e) {
             IN_FLIGHT.remove(playerId);
-            fail(server, playerId, "端点地址不对：" + url);
+            fail(server, playerId, who, "端点地址不对：" + url);
             return;
         }
 
@@ -214,7 +221,7 @@ public final class LocalAiClient {
                     && response.statusCode() >= 400 && response.statusCode() < 500) {
                 LOGGER.info("cat_girl AI：服务端不收 prefill（HTTP {}），去掉答案前缀重来一轮",
                         response.statusCode());
-                dispatch(server, playerId, catId, url, timeoutMs, prefillFallback, null, false,
+                dispatch(server, playerId, who, cat, timeoutMs, prefillFallback, null, false,
                         candidates, said);
                 return;
             }
@@ -223,56 +230,48 @@ public final class LocalAiClient {
             if (p == null) {
                 return; // 人跑了（掉线/换维度），这轮丢掉就好
             }
-            CatGirlEntity c = resolve(server, catId);
             if (error != null) {
-                fail(server, playerId, describe(error));
+                fail(server, playerId, who, describe(error));
                 return;
             }
             if (response.statusCode() != 200) {
-                fail(server, playerId, "模型返回 HTTP " + response.statusCode()
-                        + "（模型名写错？" + Config.CAT_GIRL_AI_MODEL.get() + "）");
+                fail(server, playerId, who, "模型返回 HTTP " + response.statusCode()
+                        + "（模型名写错？" + AiBackend.model() + "）");
                 return;
             }
             LmStudioWire.Reply reply = LmStudioWire.parse(response.body());
             if (!reply.ok()) {
-                fail(server, playerId, reply.error());
+                fail(server, playerId, who, reply.error());
                 return;
             }
             FAILS.set(0);
             remember(playerId, said, replyJson(reply));
-            if (c == null || c.isRemoved()) {
-                p.sendSystemMessage(Component.literal("[猫耳娘] ").withStyle(ChatFormatting.LIGHT_PURPLE)
-                        .append(Component.literal(reply.say().isEmpty() ? "……" : reply.say())
-                                .withStyle(ChatFormatting.WHITE)));
+            // 她本人已经不在这局里了（被卸载 / 死亡），回话照读，动作就不做了
+            if (cat.isRemoved()) {
+                tell(p, who, reply.say().isEmpty() ? "……" : reply.say(), ChatFormatting.WHITE);
                 return;
             }
-            CatGirlAiActions.apply(c, p, reply, candidates);
+            CatGirlAiActions.apply(cat, p, reply, candidates);
         }));
     }
 
-
-    /** 她可能已经换了世界/被卸载；按 uuid 在当前世界找回来。 */
-    private static CatGirlEntity resolve(MinecraftServer server, UUID catId) {
-        for (ServerLevel level : server.getAllLevels()) {
-            if (level.getEntity(catId) instanceof CatGirlEntity cat) {
-                return cat;
-            }
-        }
-        return null;
+    /** 她说话的唯一出口：前缀按载体（猫耳娘 / 银铃），正文是模型原话或硬编码中文。 */
+    private static void tell(ServerPlayer player, String who, String text, ChatFormatting style) {
+        player.sendSystemMessage(Component.literal(who).withStyle(ChatFormatting.LIGHT_PURPLE)
+                .append(Component.literal(text).withStyle(style)));
     }
 
-    private static void fail(MinecraftServer server, UUID playerId, String why) {
+    private static void fail(MinecraftServer server, UUID playerId, String who, String why) {
         int n = FAILS.incrementAndGet();
         if (n >= FAIL_LIMIT) {
             cooldownUntil = System.currentTimeMillis() + COOLDOWN_MS;
-            LOGGER.warn("cat_girl AI 连续失败 {} 次，熔断 5 分钟：{}", n, why);
+            LOGGER.warn("{} AI 连续失败 {} 次，熔断 5 分钟：{}", AiBackend.name(), n, why);
         } else {
-            LOGGER.warn("cat_girl AI 这一轮失败（{}）：{}", n, why);
+            LOGGER.warn("{} AI 这一轮失败（{}）：{}", AiBackend.name(), n, why);
         }
         ServerPlayer p = server.getPlayerList().getPlayer(playerId);
         if (p != null) {
-            p.sendSystemMessage(Component.literal("[猫耳娘] ").withStyle(ChatFormatting.LIGHT_PURPLE)
-                    .append(Component.literal("……我又想不明白了（" + why + "）。").withStyle(ChatFormatting.GRAY)));
+            tell(p, who, "……我又想不明白了（" + why + "）。", ChatFormatting.GRAY);
         }
     }
 
@@ -282,8 +281,7 @@ public final class LocalAiClient {
             return "等太久了（超过 " + Config.CAT_GIRL_AI_TIMEOUT_MS.get() + " 毫秒）";
         }
         if (cause instanceof java.net.ConnectException) {
-            return "连不上本地模型 " + Config.CAT_GIRL_AI_ENDPOINT.get()
-                    + "（LM Studio 起了吗？开发页里加载模型了吗？）";
+            return "连不上 " + AiBackend.describe() + "（模型起了吗？）";
         }
         String msg = cause.getMessage();
         return msg == null || msg.isBlank() ? cause.getClass().getSimpleName() : msg;

@@ -6,6 +6,8 @@ import com.apocalypse.zombies.entity.CatGirlCrafting;
 import com.apocalypse.zombies.entity.CatGirlEntity;
 import com.apocalypse.zombies.entity.CatGirlHarvest;
 import com.apocalypse.zombies.entity.CatGirlRecipeTable;
+import com.apocalypse.zombies.entity.SilverBellEntity;
+import com.apocalypse.zombies.entity.worker.WorkerHost;
 import com.apocalypse.zombies.entity.HordeOverlord;
 import com.apocalypse.zombies.horde.HordeManager;
 import com.apocalypse.zombies.moon.ApocalypseData;
@@ -160,7 +162,21 @@ public final class ApocalypseCommand {
                 .executes(context -> OrbitDimension.enter(context.getSource().getPlayerOrException(),
                         OrbitalStrikeMode.CANNON) ? 1 : 0));
 
-        root.then(Commands.literal("catgirl")
+        // 同一棵树挂两个名字：命令都是「找 16 格内属于你的、最近的那位」，
+        // 猫耳娘与银铃共用一套子命令，拆成两份只会让帮助文本翻倍。
+        root.then(workerTree("catgirl"));
+        root.then(workerTree("bell"));
+
+        dispatcher.register(root);
+    }
+
+    /**
+     * 「她」的那棵子命令树（{@code /apocalypse catgirl ...} 与 {@code /apocalypse bell ...}）。
+     *
+     * <p>每次调用现造一份：brigadier 的子节点只有一个父节点，同一批实例挂两处会串味。</p>
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> workerTree(String rootName) {
+        LiteralArgumentBuilder<CommandSourceStack> tree = Commands.literal(rootName)
                 .then(Commands.literal("craft")
                         // 和 mine 的方块参数同一个理由（见下）：`word()`/`string()` 的不带引号形式
                         // 只认 [A-Za-z0-9_.+-]，`minecraft:diamond_pickaxe` 直接解析不过去 ——
@@ -211,9 +227,8 @@ public final class ApocalypseCommand {
                                 .executes(context -> catgirlAiStatus(context.getSource())))
                         .then(Commands.argument("text", StringArgumentType.greedyString())
                                 .executes(context -> catgirlAi(context.getSource(),
-                                        StringArgumentType.getString(context, "text"))))));
-
-        dispatcher.register(root);
+                                        StringArgumentType.getString(context, "text")))));
+        return tree;
     }
 
     /**
@@ -300,18 +315,23 @@ public final class ApocalypseCommand {
                     + "（写 id，例如 minecraft:diamond_pickaxe 或 apocalypse_zombies:love_coin）"));
             return 0;
         }
-        CatGirlEntity girl = player.level().getEntitiesOfClass(CatGirlEntity.class,
-                        player.getBoundingBox().inflate(16.0D), cat -> cat.isOwnedBy(player))
-                .stream()
-                .min(java.util.Comparator.comparingDouble(cat -> cat.distanceToSqr(player)))
-                .orElse(null);
-        if (girl == null) {
-            source.sendFailure(Component.literal("16 格内没有你的猫耳娘。"));
-            return 0;
-        }
         if (!(player.level() instanceof ServerLevel level)) {
             return 0;
         }
+        Integer made = byNearest(player,
+                cat -> craftWith(source, cat, level, wanted, count, player),
+                bell -> craftWith(source, bell, level, wanted, count, player));
+        if (made == null) {
+            source.sendFailure(Component.literal(NO_WORKER));
+            return 0;
+        }
+        return made;
+    }
+
+    /** 下单这一步（两条载体共用；泛型是为了喂给 {@link CatGirlCrafting#craftOrder}）。 */
+    private static <W extends Mob & WorkerHost> int craftWith(CommandSourceStack source, W girl,
+                                                              ServerLevel level, ItemStack wanted,
+                                                              int count, ServerPlayer player) {
         CatGirlCrafting.Result result = CatGirlCrafting.craftOrder(girl, level, wanted, count, player);
         String name = wanted.getHoverName().getString();
         switch (result.status) {
@@ -334,7 +354,7 @@ public final class ApocalypseCommand {
      * 你一旦手动给她切过工种（给工具 / 空手右键）这个个体就自动关了，用这条再打开。</p>
      */
     private static int catgirlAuto(CommandSourceStack source) {
-        CatGirlEntity girl = nearestOwned(source);
+        WorkerHost girl = nearestOwned(source);
         if (girl == null) {
             return 0;
         }
@@ -376,17 +396,25 @@ public final class ApocalypseCommand {
             source.sendFailure(Component.literal("这个命令要玩家来跑（得认得出哪只是你的）。"));
             return 0;
         }
-        CatGirlEntity cat = nearestOwned(source);
-        if (cat == null) {
-            source.sendFailure(Component.literal("16 格内没有你的猫耳娘。"));
+        Integer done = byNearest(player,
+                cat -> speak(source, cat, player, text),
+                bell -> speak(source, bell, player, text));
+        if (done == null) {
+            source.sendFailure(Component.literal(NO_WORKER));
             return 0;
         }
-        LocalAiClient.ask(source.getServer(), player, cat, text.trim());
+        return done;
+    }
+
+    /** 把话交给模型（两条载体共用；泛型是为了喂给 {@link LocalAiClient#ask}）。 */
+    private static <W extends Mob & WorkerHost> int speak(CommandSourceStack source, W worker,
+                                                          ServerPlayer player, String text) {
+        LocalAiClient.ask(source.getServer(), player, worker, text.trim());
         return 1;
     }
 
     private static int catgirlChest(CommandSourceStack source, boolean clear) {
-        CatGirlEntity girl = nearestOwned(source);
+        WorkerHost girl = nearestOwned(source);
         if (girl == null) {
             return 0;
         }
@@ -423,7 +451,7 @@ public final class ApocalypseCommand {
      * 免得一条命令让她把整片大陆搬空（想挖更多就去配置文件调上限）。</p>
      */
     private static int catgirlMine(CommandSourceStack source, String blockId, int count) {
-        CatGirlEntity girl = nearestOwned(source);
+        WorkerHost girl = nearestOwned(source);
         if (girl == null) {
             return 0;
         }
@@ -450,7 +478,7 @@ public final class ApocalypseCommand {
         int max = Math.max(1, Config.CAT_GIRL_MINE_MAX_BLOCKS.get());
         int wanted = Math.max(1, Math.min(count, max));
         girl.orderMine(block, wanted);
-        girl.setJob(CatGirlEntity.Job.MINE);
+        girl.setJob(WorkerHost.Job.MINE);
         if (wanted > 0 && count > max) {
             source.sendSuccess(() -> Component.literal(
                     "你要了 " + count + " 个 —— 按配置上限压到 " + wanted + "（想再高点改 cat_girl.mine_max_blocks）。"), false);
@@ -458,13 +486,13 @@ public final class ApocalypseCommand {
         String name = block.getName().getString();
         source.sendSuccess(() -> Component.literal("订单："
                 + name + " × " + wanted + " —— 她就近找（范围 "
-                + Config.CAT_GIRL_MINE_RADIUS.get() + " 格）；挖满自动收工，想中止 /apocalypse catgirl mine stop"), true);
+                + Config.CAT_GIRL_MINE_RADIUS.get() + " 格）；挖满自动收工；想中止再跑一次 mine stop"), true);
         return 1;
     }
 
     /** {@code /apocalypse catgirl mine stop} —— 撤掉她手上的挖掘订单。 */
     private static int catgirlMineStop(CommandSourceStack source) {
-        CatGirlEntity girl = nearestOwned(source);
+        WorkerHost girl = nearestOwned(source);
         if (girl == null) {
             return 0;
         }
@@ -481,8 +509,31 @@ public final class ApocalypseCommand {
         return 1;
     }
 
-    /** 16 格内最近的、属于命令发起者的猫耳娘；没有就发失败消息并返回 null。 */
-    private static CatGirlEntity nearestOwned(CommandSourceStack source) {
+    /** 找不到人时回的那句（两条载体共用一条命令树，所以两个名字都要提）。 */
+    private static final String NO_WORKER = "16 格内没有你的猫耳娘 / 银铃。";
+
+    /** 16 格内最近的、属于命令发起者的那位；没有就发失败消息并返回 null。 */
+    private static WorkerHost nearestOwned(CommandSourceStack source) {
+        return byNearest(source, cat -> cat, bell -> bell);
+    }
+
+    /** {@link #byNearest(CommandSourceStack, ...)} 的玩家版：命令自己已经拿到玩家时用这个。 */
+    private static <R> R byNearest(ServerPlayer player, java.util.function.Function<CatGirlEntity, R> onCat,
+                                  java.util.function.Function<SilverBellEntity, R> onBell) {
+        CatGirlEntity cat = nearestOwned(CatGirlEntity.class, player);
+        SilverBellEntity bell = nearestOwned(SilverBellEntity.class, player);
+        if (cat == null && bell == null) {
+            return null;
+        }
+        // 谁近算谁：站在银铃旁边却指挥到远处那只猫耳娘，比报错更难查。
+        if (cat == null || (bell != null && bell.distanceToSqr(player) < cat.distanceToSqr(player))) {
+            return onBell.apply(bell);
+        }
+        return onCat.apply(cat);
+    }
+
+    private static <R> R byNearest(CommandSourceStack source, java.util.function.Function<CatGirlEntity, R> onCat,
+                                  java.util.function.Function<SilverBellEntity, R> onBell) {
         ServerPlayer player;
         try {
             player = source.getPlayerOrException();
@@ -490,15 +541,16 @@ public final class ApocalypseCommand {
             source.sendFailure(Component.literal("这个命令要玩家来跑（得认得出哪只是你的）。"));
             return null;
         }
-        CatGirlEntity girl = player.level().getEntitiesOfClass(CatGirlEntity.class,
-                        player.getBoundingBox().inflate(16.0D), cat -> cat.isOwnedBy(player))
+        return byNearest(player, onCat, onBell);
+    }
+
+    /** 某一条载体里、离玩家最近且属于他的那只；没有返回 null（不发消息，消息由调用方统一发）。 */
+    private static <T extends Mob & WorkerHost> T nearestOwned(Class<T> type, ServerPlayer player) {
+        return player.level().getEntitiesOfClass(type, player.getBoundingBox().inflate(16.0D),
+                        worker -> worker.isBonded() && worker.workerOwner() == player)
                 .stream()
-                .min(java.util.Comparator.comparingDouble(cat -> cat.distanceToSqr(player)))
+                .min(java.util.Comparator.comparingDouble(worker -> worker.distanceToSqr(player)))
                 .orElse(null);
-        if (girl == null) {
-            source.sendFailure(Component.literal("16 格内没有你的猫耳娘。"));
-        }
-        return girl;
     }
 
     private static int recipeReport(CommandSourceStack source, String namespace) {

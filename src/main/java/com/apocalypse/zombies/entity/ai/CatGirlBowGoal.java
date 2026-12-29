@@ -1,7 +1,8 @@
 package com.apocalypse.zombies.entity.ai;
 
-import com.apocalypse.zombies.entity.CatGirlEntity;
+import com.apocalypse.zombies.entity.worker.WorkerHost;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -22,7 +23,7 @@ import java.util.EnumSet;
  * 并且**她自己的库存里有箭**（{@code goods}；玩家把箭交给她即入袋）。缺任一条件就轮不到它，
  * 贴脸与没箭时自动退回同层的近战目标。</p>
  */
-public class CatGirlBowGoal extends Goal {
+public class CatGirlBowGoal<W extends Mob & WorkerHost> extends Goal {
 
     /** 弓：满弦时间（tick），与原版一致。 */
     private static final int BOW_DRAW = 20;
@@ -35,12 +36,12 @@ public class CatGirlBowGoal extends Goal {
     private static final float BOW_SPEED = 3.0F;
     private static final float CROSSBOW_SPEED = 3.15F;
 
-    private final CatGirlEntity cat;
+    private final W cat;
     /** 本轮蓄力剩余 tick；<=0 表示该出手了。 */
     private int charge;
     private boolean crossbow;
 
-    public CatGirlBowGoal(CatGirlEntity cat) {
+    public CatGirlBowGoal(W cat) {
         this.cat = cat;
         this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
     }
@@ -71,8 +72,12 @@ public class CatGirlBowGoal extends Goal {
 
     @Override
     public boolean canUse() {
+        // 银铃 / 猫耳娘共用这批目标：本线总开关关掉、或她还没和人缔约，一律不接管
+        if (!this.cat.workerEnabled() || !this.cat.isBonded()) {
+            return false;
+        }
         LivingEntity target = this.cat.getTarget();
-        if (this.cat.getJob() != CatGirlEntity.Job.FIGHT || !this.holdingRanged()) {
+        if (this.cat.getJob() != WorkerHost.Job.FIGHT || !this.holdingRanged()) {
             return false;
         }
         if (target == null || !target.isAlive() || this.cat.distanceToSqr(target) <= 9.0D) {
@@ -91,7 +96,7 @@ public class CatGirlBowGoal extends Goal {
         this.crossbow = this.isCrossbow();
         this.charge = this.drawTime();
         // 蓄力期间抬臂：用攻击动作占位，看起来就是在拉弓/端弩
-        this.cat.setAction(CatGirlEntity.ACTION_ATTACK, this.charge);
+        this.cat.setAction(WorkerHost.ACTION_ATTACK, this.charge);
     }
 
     @Override
@@ -119,7 +124,7 @@ public class CatGirlBowGoal extends Goal {
         }
         this.fire(target);
         this.charge = RELOAD_GAP + this.drawTime();
-        this.cat.setAction(CatGirlEntity.ACTION_ATTACK, this.drawTime());
+        this.cat.setAction(WorkerHost.ACTION_ATTACK, this.drawTime());
     }
 
     /** 满蓄力出手：扣一支箭，按弓/弩各自的满蓄力箭速射出去。 */

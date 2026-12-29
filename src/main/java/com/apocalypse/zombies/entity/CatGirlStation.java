@@ -1,6 +1,8 @@
 package com.apocalypse.zombies.entity;
 
 import net.minecraft.core.BlockPos;
+import com.apocalypse.zombies.entity.worker.WorkerHost;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -13,7 +15,7 @@ import net.minecraft.world.level.block.state.BlockState;
 /**
  * 猫耳娘的「工作方块」：合成去合成台、熔炼去熔炉。
  *
- * <p>三种能力：<b>找</b>（就近扫描，带缓存，见 {@link CatGirlEntity#stationNear}）、
+ * <p>三种能力：<b>找</b>（就近扫描，带缓存，见 {@link WorkerHost#stationNear}）、
  * <b>做</b>（她真缺材料时按配方自己做，走 {@code CatGirlCrafting}）、
  * <b>放</b>（放到她脚边，只认可替换的位置）。</p>
  *
@@ -60,10 +62,10 @@ public final class CatGirlStation {
      * 就近扫一个工作方块（以她为中心的立方体，上下各放宽一点，因为她可能站在矿洞里）。
      *
      * <p>这个方法每次调用都是全量扫描，所以调用方一律走
-     * {@link CatGirlEntity#stationNear}（带 60 tick 缓存）—— Goal 的 {@code canUse}
+     * {@link WorkerHost#stationNear}（带 60 tick 缓存）—— Goal 的 {@code canUse}
      * 是每 tick 都会被问的，直接扫会出事。</p>
      */
-    public static BlockPos findNear(CatGirlEntity cat, Kind kind, int radius) {
+    public static <W extends Mob & WorkerHost> BlockPos findNear(W cat, Kind kind, int radius) {
         if (kind == Kind.NONE) {
             return null;
         }
@@ -91,7 +93,7 @@ public final class CatGirlStation {
      *
      * <p>就地放而不是「找地方放」：她刚做完合成台就该能用上，多一段导航只会多一段失败。</p>
      */
-    public static BlockPos placeNear(CatGirlEntity cat, Kind kind) {
+    public static <W extends Mob & WorkerHost> BlockPos placeNear(W cat, Kind kind) {
         if (!(cat.level() instanceof ServerLevel level)) {
             return null;
         }

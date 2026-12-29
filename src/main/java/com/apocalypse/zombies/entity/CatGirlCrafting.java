@@ -1,6 +1,8 @@
 package com.apocalypse.zombies.entity;
 
 import net.minecraft.core.RegistryAccess;
+import com.apocalypse.zombies.entity.worker.WorkerHost;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -508,7 +510,7 @@ public final class CatGirlCrafting {
         return total;
     }
 
-    private static void deliver(CatGirlEntity cat, ServerLevel level, ItemStack stack) {
+    private static <W extends Mob & WorkerHost> void deliver(W cat, ServerLevel level, ItemStack stack) {
         ItemStack leftover = cat.getGoods().addItem(stack.copy());
         cat.getGoods().setChanged();
         if (!leftover.isEmpty()) {
@@ -528,7 +530,7 @@ public final class CatGirlCrafting {
      *
      * @return 产物（已进她库存）；做不了返回 null
      */
-    private static ItemStack makeInto(CatGirlEntity cat, ServerLevel level, CraftingRecipe recipe,
+    private static <W extends Mob & WorkerHost> ItemStack makeInto(W cat, ServerLevel level, CraftingRecipe recipe,
                                       TransientCraftingContainer grid, int depth,
                                       Set<String> visiting, Budget budget) {
         SimpleContainer goods = cat.getGoods();
@@ -580,7 +582,7 @@ public final class CatGirlCrafting {
      *
      * @return 真的补上了（或本来就有）返回 true
      */
-    private static boolean fill(CatGirlEntity cat, ServerLevel level, Ingredient want,
+    private static <W extends Mob & WorkerHost> boolean fill(W cat, ServerLevel level, Ingredient want,
                                 TransientCraftingContainer grid, int depth,
                                 Set<String> visiting, Budget budget) {
         // 注意：这里**不能**「已经有就不补」—— 调用方要的是「凑够几个」，手里有 1 个不等于够。
@@ -606,7 +608,7 @@ public final class CatGirlCrafting {
     }
 
     /** 缺的料先自己补齐（玩家点单路径用；补不上就拉倒，照旧报「差什么」）。 */
-    private static void fillMissing(CatGirlEntity cat, ServerLevel level, CraftingRecipe recipe,
+    private static <W extends Mob & WorkerHost> void fillMissing(W cat, ServerLevel level, CraftingRecipe recipe,
                                     TransientCraftingContainer grid) {
         Set<String> visiting = new HashSet<>();
         Budget budget = new Budget();
@@ -638,7 +640,7 @@ public final class CatGirlCrafting {
     private static final Map<java.util.UUID, long[]> LAST_RUN = new HashMap<>();
 
     /** 每 20 tick 的维护节拍里叫她一声：缺什么做什么（含先自己做材料），有燃料就烧一炉。 */
-    public static void tick(CatGirlEntity cat, ServerLevel level) {
+    public static <W extends Mob & WorkerHost> void tick(W cat, ServerLevel level) {
         long time = level.getGameTime();
         try {
             // 按**她本人**记账，不是按维度：节拍是每只实体各跑一次的，同 tick 内第二只
@@ -647,12 +649,12 @@ public final class CatGirlCrafting {
                 LAST_RUN.clear();
             }
             long[] stamps = LAST_RUN.computeIfAbsent(cat.getUUID(), key -> new long[]{0L, 0L});
-            if (com.apocalypse.zombies.Config.CAT_GIRL_AUTO_CRAFT.get() && time - stamps[0] >= 40L
+            if (cat.autoCraftEnabled() && time - stamps[0] >= 40L
                     && atStation(cat, level, CatGirlStation.Kind.CRAFTING_TABLE)) {
                 stamps[0] = time;
                 craftOne(cat, level);
             }
-            if (com.apocalypse.zombies.Config.CAT_GIRL_SMELT.get() && time - stamps[1] >= 60L
+            if (cat.smeltEnabled() && time - stamps[1] >= 60L
                     && atStation(cat, level, CatGirlStation.Kind.FURNACE)) {
                 stamps[1] = time;
                 smeltOne(cat, level);
@@ -671,7 +673,7 @@ public final class CatGirlCrafting {
      * <p><b>为什么留了退路</b>：就近压根没有这类方块就放行（退回原地空手做）。
      * 否则「没台子 + 做不出台子」会让她从此停工 —— 那是把一个新功能变成一场事故。</p>
      */
-    private static boolean atStation(CatGirlEntity cat, ServerLevel level, CatGirlStation.Kind kind) {
+    private static <W extends Mob & WorkerHost> boolean atStation(W cat, ServerLevel level, CatGirlStation.Kind kind) {
         if (!com.apocalypse.zombies.Config.CAT_GIRL_STATION_USE.get()) {
             return true;
         }
@@ -690,7 +692,7 @@ public final class CatGirlCrafting {
      * <p>只认「炉子专属」的产物（原版配方里烧得出、工作台又做不出的），
      * 免得她为了一块铁锭跑去站在合成台前干等。</p>
      */
-    public static CatGirlStation.Kind wantedWork(CatGirlEntity cat, ServerLevel level) {
+    public static <W extends Mob & WorkerHost> CatGirlStation.Kind wantedWork(W cat, ServerLevel level) {
         ensureGraph(level);
         if (gearRecipes == null) {
             return CatGirlStation.Kind.NONE;
@@ -712,7 +714,7 @@ public final class CatGirlCrafting {
                     && recipesFor(level, result).isEmpty();
             if (furnaceOnly) {
                 wantFurnace = true;
-            } else if (com.apocalypse.zombies.Config.CAT_GIRL_AUTO_CRAFT.get()) {
+            } else if (cat.autoCraftEnabled()) {
                 wantTable = true;
                 break;
             }
@@ -720,7 +722,7 @@ public final class CatGirlCrafting {
         if (wantTable) {
             return CatGirlStation.Kind.CRAFTING_TABLE;
         }
-        return wantFurnace && com.apocalypse.zombies.Config.CAT_GIRL_SMELT.get()
+        return wantFurnace && cat.smeltEnabled()
                 ? CatGirlStation.Kind.FURNACE : CatGirlStation.Kind.NONE;
     }
 
@@ -728,7 +730,7 @@ public final class CatGirlCrafting {
      * 她自己做一件东西进自己库存（不走玩家下单、不收费、不扣爱心币）。
      * 「就近没有工作方块就自己做一个」用的就是这条路。
      */
-    public static Result selfMake(CatGirlEntity cat, ServerLevel level, ItemStack wanted, int count) {
+    public static <W extends Mob & WorkerHost> Result selfMake(W cat, ServerLevel level, ItemStack wanted, int count) {
         if (wanted.isEmpty() || count <= 0) {
             return Result.nothing();
         }
@@ -767,7 +769,7 @@ public final class CatGirlCrafting {
      * 自己做一件（不用花钱，材料她自己的）：缺哪件装备就做哪件，缺的料**自己先做出来**。
      * 同类只做最好的那件（有石镐就不再劈木镐），箭除外（按 {@link #desiredCount} 攒到一组）。
      */
-    public static Result craftOne(CatGirlEntity cat, ServerLevel level) {
+    public static <W extends Mob & WorkerHost> Result craftOne(W cat, ServerLevel level) {
         ensureGraph(level);
         SimpleContainer goods = cat.getGoods();
         RegistryAccess access = level.registryAccess();
@@ -826,7 +828,7 @@ public final class CatGirlCrafting {
      * 成品交给玩家（背包放不下就掉在脚边）。
      * <p>料不够时她会**先把缺的材料自己做出来**（劈木板 / 做木棍 / 烧锭）再动手做成品。</p>
      */
-    public static Result craftOrder(CatGirlEntity cat, ServerLevel level, ItemStack wanted, int count, Player payer) {
+    public static <W extends Mob & WorkerHost> Result craftOrder(W cat, ServerLevel level, ItemStack wanted, int count, Player payer) {
         if (wanted.isEmpty()) {
             return new Result(Status.NO_RECIPE, ItemStack.EMPTY, 0, 0, "");
         }
@@ -921,7 +923,7 @@ public final class CatGirlCrafting {
     }
 
     /** 在给定的配方池里烧一炉（需要炉料 + 一份燃料）。 */
-    private static boolean smeltFrom(CatGirlEntity cat, ServerLevel level, Iterable<SmeltingRecipe> pool) {
+    private static <W extends Mob & WorkerHost> boolean smeltFrom(W cat, ServerLevel level, Iterable<SmeltingRecipe> pool) {
         SimpleContainer goods = cat.getGoods();
         RegistryAccess access = level.registryAccess();
         for (SmeltingRecipe recipe : pool) {
@@ -972,7 +974,7 @@ public final class CatGirlCrafting {
     }
 
     /** 专门烧出某一产物（缺铁锭时她自己烧）。 */
-    private static boolean smeltFor(CatGirlEntity cat, ServerLevel level, String outId) {
+    private static <W extends Mob & WorkerHost> boolean smeltFor(W cat, ServerLevel level, String outId) {
         List<SmeltingRecipe> pool = smeltByOutput == null ? null : smeltByOutput.get(outId);
         return pool != null && smeltFrom(cat, level, pool);
     }
@@ -985,7 +987,7 @@ public final class CatGirlCrafting {
      * （原版就有「铁制工具/盔甲烧成铁粒」的配方）。这是败家，不是"做材料"。所以现在改成
      * 需求驱动：只在「有件她想做、还没做出来的成品」里找缺的 ingredient，且只烧那个产物。</p>
      */
-    public static Result smeltOne(CatGirlEntity cat, ServerLevel level) {
+    public static <W extends Mob & WorkerHost> Result smeltOne(W cat, ServerLevel level) {
         ensureGraph(level);
         if (smeltByOutput == null || gearRecipes == null) {
             return Result.nothing();
@@ -996,7 +998,7 @@ public final class CatGirlCrafting {
     }
 
     /** 她的成品链上缺的料，能不能靠烧补上（矿石→锭那一类）。能补一炉返回 true。 */
-    private static boolean smeltNeeded(CatGirlEntity cat, ServerLevel level) {
+    private static <W extends Mob & WorkerHost> boolean smeltNeeded(W cat, ServerLevel level) {
         SimpleContainer goods = cat.getGoods();
         RegistryAccess access = level.registryAccess();
         for (CraftingRecipe recipe : gearRecipes) {
