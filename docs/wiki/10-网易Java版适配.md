@@ -112,6 +112,39 @@
 > 文本资源写**平台行尾**（6.18.0 实测 88 条不同：1 条 manifest + 87 条 CRLF↔LF，`kar98k.json` 1875 B vs 2020 B）；
 > 两台 Linux CI 之间还有 5 个 `.class` 的 javac 布局差（JDK 补丁号不同），而源码树 sha 完全相同
 > （`9cfd3ad`）⇒ 这类差异是工具链噪声，别当成代码不同。
+> **追加（6.19.0，2026-12-29）**：本线 rebase 跟进 main（6.18.0 → 6.19.0：银铃接上共用工活层
+> `entity/worker/WorkerHost` + `WorkerBrain`、命令一棵树两个根名、AI 后端可切 `lmstudio`/`launcher`，
+> 配置 295 → 308）。重放方式 `git rebase --onto 925c8ea 6c10b12 feat/netease-6.4.1`，**5 个提交一条没被丢弃**、
+> 逐条对上新端（`840e47e→83cde39`、`9b3287b→6454bfa`、`3a50b93→386a35d`、`34defd7→3cd241d`、`d714c2a→ebfb0d7`）。
+>
+> **本轮唯一需要改代码的兼容点，是重构搬动位置带来的**：`3a50b93` 那笔把 `CatGirlEntity` 读档里的
+> `ResourceLocation.tryParse` 换成 `RLs.tryParse`，而 6.19.0 把整段存档读写从 `CatGirlEntity` 搬进了
+> `WorkerBrain.read()` —— 于是 `CatGirlEntity.java` 成为本次唯一的冲突文件（两处：import 段两边都留；
+> 读档段取 main 侧的 `this.brain.read(tag)`，那行 RLs 修法的落点跟着搬到
+> `entity/worker/WorkerBrain.java` 的 `read()` 里，注释同源）。**这类「上游搬家、修法跟搬」的坑，
+> 门禁只在 rebase 之后重跑才认得**：main 侧编译与运行都正常（1.20.1 的 Mojmaps 有这些便捷静态），
+> 只有网易端链接期才炸 `NoSuchMethodError`。其余四个重叠文件（`readme.md`、`ApocalypseCommand`、
+> `CatGirlCrafting`、`CatGirlHarvest`）自动合上，`RLs.` 调用点仍是 7 处，main 新增的 `bell` 子命令树
+> 与 `AiBackend` 没有引入任何便捷静态。
+>
+> **三道门禁重跑全绿**：`check_netease_api.py` → 4 项判定全过（72 个 forge import 零缺失；自 `9833b19`
+> 起 67 个改动源文件涉及 49 个 forge 类，39 个做了成员差集、10 个同版本构件跳过，47.4.0-only 成员零命中）；
+> `check_netease_link.py` → 出货包 **1690 条**原版成员引用（6.18.0 是 1670 条，多出的 20 条正是 `WorkerBrain`
+> 与 `SilverBellEntity` 那批新类）、380 个被点名类、索引 516 个类、**0 条解析不到**、0 个类整体缺场；
+> `deploy_netease.py --no-build --no-deploy` → 包内自检 **12 项全过**。
+>
+> 产物：`build/netease/apocalypse_zombies-6.19.0-netease.jar`（**41,435,589 B · 953 条目 · 385 个 class**，
+> md5 `0f07b4d6d63c…`，与 `build/libs/apocalypse_zombies-6.19.0.jar` **逐字节相同**；无 `META-INF/jarjar/`；
+> 包内确认**没有** `RecipeProbe` 类 —— 工作树里那个探针类仍未跟踪）+ 并列安装的
+> `geckolib-forge-1.20.1-4.8.4.jar`（443 条目 · md5 `69531785e71b…`）。
+>
+> **本轮仍未装机**，但要说清楚一件事：中途有一次**误跑** —— `python tools/deploy_netease.py --help` 被当默认参数
+> 处理（脚本只认 `--no-build` / `--no-deploy` 两个字面量，未知参数一律忽略），于是走了完整部署路径，
+> 6.19.0 确实被装进过网易实例的 `mods/`。已按原样回滚：6.18.0 挪回 `mods/`（md5 `561240b9baaf…` 与装机前一致）、
+> 那份 6.19.0 副本删掉（产物还在 `build/netease/`），`geckolib` 三处字节完全相同故未动。
+> **教训：会装机 / 会改共享状态的脚本，别拿 `--help` 或乱猜的参数去试探，先读 `main()` 怎么解析参数。**
+> 验收照 §三读两条 DEBUG 日志（完全退出再启动，`latest.log` 是 INFO 级没有模组发现段），文件名换成
+> `apocalypse_zombies-6.19.0-netease.jar`。
 
 - **网易产物**：`build/netease/apocalypse_zombies-1.1.46-netease.jar`（2,072,194 B · 259 条目），由 `neteaseJar`
   （Copy 改名，**不重新打包**）产出 ⇒ 与 `build/libs/apocalypse_zombies-1.1.46.jar` **逐字节相同**
