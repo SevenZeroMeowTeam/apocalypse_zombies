@@ -3,6 +3,7 @@ package com.apocalypse.zombies.entity.worker;
 import com.apocalypse.zombies.entity.CatGirlCrafting;
 import com.apocalypse.zombies.entity.CatGirlHarvest;
 import com.apocalypse.zombies.entity.CatGirlStation;
+import com.apocalypse.zombies.util.RLs;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -899,7 +900,8 @@ public final class WorkerBrain<W extends Mob & WorkerHost> {
         this.storage = tag.contains(this.keys.chest())
                 ? BlockPos.of(tag.getLong(this.keys.chest())) : null;
         if (tag.contains(this.keys.mineBlock())) {
-            ResourceLocation rl = ResourceLocation.tryParse(tag.getString(this.keys.mineBlock()));
+            // 两参构造器 / RLs 而非 tryParse：网易端运行时没有 1.19.3 的便捷静态（见 util/RLs）
+            ResourceLocation rl = RLs.tryParse(tag.getString(this.keys.mineBlock()));
             this.mineOrderBlock = rl == null ? null
                     : BuiltInRegistries.BLOCK.getOptional(rl).orElse(null);
             this.mineOrderLeft = this.mineOrderBlock == null ? 0 : tag.getInt(this.keys.mineLeft());
