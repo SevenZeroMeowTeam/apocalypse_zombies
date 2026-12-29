@@ -6,6 +6,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -14,8 +15,8 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 
 import com.apocalypse.zombies.Config;
-import com.apocalypse.zombies.entity.CatGirlEntity;
-import com.apocalypse.zombies.entity.CatGirlEntity.Job;
+import com.apocalypse.zombies.entity.worker.WorkerHost;
+import com.apocalypse.zombies.entity.worker.WorkerHost.Job;
 import com.apocalypse.zombies.entity.CatGirlHarvest;
 
 /**
@@ -43,7 +44,7 @@ import com.apocalypse.zombies.entity.CatGirlHarvest;
  *       而不是原地刨地或往下打洞；连着几个探点都空手就回主人身边待命，过一会儿再出门。</li>
  * </ul>
  */
-public class WorkBlockGoal extends Goal {
+public class WorkBlockGoal<W extends Mob & WorkerHost> extends Goal {
 
     /** 索敌扫描的间隔（tick）。 */
     private static final int SCAN_INTERVAL = 25;
@@ -69,7 +70,7 @@ public class WorkBlockGoal extends Goal {
     /** 空手太久（tick）就把探矿次数清零，允许她再出去转一圈。 */
     private static final int DRY_RESET_TICKS = 1200;
 
-    private final CatGirlEntity cat;
+    private final W cat;
     private final Job job;
     private final Predicate<BlockPos> filter;
     private final int action;
@@ -94,15 +95,15 @@ public class WorkBlockGoal extends Goal {
     /** 最近探过的位置（先进先出，防在同一片地来回走）。 */
     private final ArrayDeque<BlockPos> visited = new ArrayDeque<>();
 
-    public WorkBlockGoal(CatGirlEntity cat, Job job, Predicate<BlockPos> filter, int action) {
+    public WorkBlockGoal(W cat, Job job, Predicate<BlockPos> filter, int action) {
         this(cat, job, filter, action, () -> true, false);
     }
 
-    public WorkBlockGoal(CatGirlEntity cat, Job job, Predicate<BlockPos> filter, int action, BooleanSupplier gate) {
+    public WorkBlockGoal(W cat, Job job, Predicate<BlockPos> filter, int action, BooleanSupplier gate) {
         this(cat, job, filter, action, gate, false);
     }
 
-    private WorkBlockGoal(CatGirlEntity cat, Job job, Predicate<BlockPos> filter, int action,
+    private WorkBlockGoal(W cat, Job job, Predicate<BlockPos> filter, int action,
             BooleanSupplier gate, boolean orderMode) {
         this.cat = cat;
         this.job = job;
@@ -117,17 +118,22 @@ public class WorkBlockGoal extends Goal {
      * 一键挖掘订单专用的构造：订单挖满或被撤掉，这个目标立刻不成立
      * —— 订单没了就该回到自主挖矿 / 别的活，而不是继续扫方块。
      */
-    public static WorkBlockGoal forOrder(CatGirlEntity cat, Predicate<BlockPos> filter, int action) {
-        return new WorkBlockGoal(cat, Job.MINE, filter, action, cat::hasMineOrder, true);
+    public static <W extends Mob & WorkerHost> WorkBlockGoal<W> forOrder(W cat, Predicate<BlockPos> filter,
+            int action) {
+        return new WorkBlockGoal<>(cat, Job.MINE, filter, action, cat::hasMineOrder, true);
     }
 
     @Override
     public boolean canUse() {
+        // 银铃 / 猫耳娘共用这批目标：本线总开关关掉、或她还没和人缔约，一律不接管
+        if (!this.cat.workerEnabled() || !this.cat.isBonded()) {
+            return false;
+        }
         if (this.cat.getJob() != this.job || !this.gate.getAsBoolean()) {
             return false;
         }
         // 主人跑远了先跟人：她是随从，不该为了砍树把主人丢在地图另一头。
-        LivingEntity owner = this.cat.getOwner();
+        LivingEntity owner = this.cat.workerOwner();
         if (owner != null) {
             double leash = Config.CAT_GIRL_AUTONOMY_RADIUS.get();
             if (this.cat.distanceToSqr(owner) > leash * leash) {
@@ -175,14 +181,14 @@ public class WorkBlockGoal extends Goal {
         this.cat.setTarget(null);
         if (this.prospecting) {
             // 探矿不砸方块：动作通道留空，让走路动画自己说话
-            this.cat.setAction(CatGirlEntity.ACTION_NONE, 0);
+            this.cat.setAction(WorkerHost.ACTION_NONE, 0);
         }
     }
 
     @Override
     public void stop() {
         this.cat.getNavigation().stop();
-        this.cat.setAction(CatGirlEntity.ACTION_NONE, 0);
+        this.cat.setAction(WorkerHost.ACTION_NONE, 0);
         this.target = null;
         this.prospecting = false;
     }
@@ -203,8 +209,8 @@ public class WorkBlockGoal extends Goal {
         double distance = this.cat.position().distanceTo(center);
         if (distance > REACH) {
             // 走路阶段：让移动动画自己说话，动作通道留空
-            if (this.cat.getAction() != CatGirlEntity.ACTION_NONE) {
-                this.cat.setAction(CatGirlEntity.ACTION_NONE, 0);
+            if (this.cat.getAction() != WorkerHost.ACTION_NONE) {
+                this.cat.setAction(WorkerHost.ACTION_NONE, 0);
             }
             if (this.cat.getNavigation().isDone() || this.cat.horizontalCollision) {
                 this.stuckTicks++;
@@ -231,7 +237,7 @@ public class WorkBlockGoal extends Goal {
             this.breakBlock();
             this.workTicks = 0;
             this.target = null;
-            this.cat.setAction(CatGirlEntity.ACTION_NONE, 0);
+            this.cat.setAction(WorkerHost.ACTION_NONE, 0);
             this.scanCooldown = 6;
         }
     }
@@ -328,7 +334,7 @@ public class WorkBlockGoal extends Goal {
         }
         int radius = Math.max(Config.CAT_GIRL_MINE_RADIUS.get(), Config.CAT_GIRL_WORK_RADIUS.get());
         int step = Math.min(Config.CAT_GIRL_PROSPECT_STEP.get(), radius);
-        LivingEntity owner = this.cat.getOwner();
+        LivingEntity owner = this.cat.workerOwner();
         double leash = Config.CAT_GIRL_AUTONOMY_RADIUS.get();
         int here = this.cat.blockPosition().getY();
         for (int attempt = 0; attempt < 16; attempt++) {

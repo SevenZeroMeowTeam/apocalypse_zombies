@@ -486,6 +486,8 @@ public final class Config {
     public static final ForgeConfigSpec.BooleanValue CAT_GIRL_AUTO_JOB;
     /** 用容器：把多余成品放进主人给她绑定的储物点，缺矿时从那里取。 */
     public static final ForgeConfigSpec.BooleanValue CAT_GIRL_CHEST;
+    /** 把自己用不上的成品朝主人扔过去（没绑储物点时的交付方式）。 */
+    public static final ForgeConfigSpec.BooleanValue CAT_GIRL_GIVE_BACK;
     /** 护卫：主人挨打时贴过去站位。 */
     public static final ForgeConfigSpec.BooleanValue CAT_GIRL_ESCORT;
 
@@ -497,6 +499,12 @@ public final class Config {
     public static final ForgeConfigSpec.ConfigValue<String> CAT_GIRL_AI_ENDPOINT;
     /** 模型名，写 LM Studio 里那个 id（`GET /v1/models` 里的一字不差）。 */
     public static final ForgeConfigSpec.ConfigValue<String> CAT_GIRL_AI_MODEL;
+    /** 谁来当她这颗脑子：{@code lmstudio}（本机，默认）/ {@code launcher}（启动器自带的模型服务）。 */
+    public static final ForgeConfigSpec.ConfigValue<String> CAT_GIRL_AI_BACKEND;
+    /** launcher 后端的 OpenAI 兼容地址；留空 = 没配好，问她时直接回提示而不是干等超时。 */
+    public static final ForgeConfigSpec.ConfigValue<String> CAT_GIRL_AI_LAUNCHER_ENDPOINT;
+    /** launcher 后端的模型名；留空 = 沿用 {@code model} 那一项。 */
+    public static final ForgeConfigSpec.ConfigValue<String> CAT_GIRL_AI_LAUNCHER_MODEL;
     /** 一轮最多等多久（毫秒）；超时不会崩游戏，只当她没听懂。 */
     public static final ForgeConfigSpec.IntValue CAT_GIRL_AI_TIMEOUT_MS;
     /** 上下文长度：KV 缓存越大越吃显存，4096 够她记住你说过的话和现状。 */
@@ -521,6 +529,35 @@ public final class Config {
     public static final ForgeConfigSpec.ConfigValue<List<? extends String>> CAT_GIRL_TRADE_VALUES;
     /** 附魔一次的爱心币价格：在她的界面里给装备附魔时扣这么多。 */
     public static final ForgeConfigSpec.IntValue CAT_GIRL_ENCHANT_COST;
+
+    // ---- 银铃（同一套干活大脑，另一条载体）----
+
+    /** 银铃干活总开关：关掉只剩跟队与自卫，所有劳作目标立刻停。 */
+    public static final ForgeConfigSpec.BooleanValue SILVER_BELL_WORKER;
+
+    /** 缔约之后跟着人走（太远远超过 24 格会传送回身边）。 */
+    public static final ForgeConfigSpec.BooleanValue SILVER_BELL_FOLLOW;
+
+    /** 她自己按背包与周围环境挑活干（缺木头去砍、缺矿去挖、有怪先打）。 */
+    public static final ForgeConfigSpec.BooleanValue SILVER_BELL_AUTO_JOB;
+
+    /** 她会捡地上的掉落物收进自己背包。 */
+    public static final ForgeConfigSpec.BooleanValue SILVER_BELL_PICKUP;
+
+    /** 按工种自动换主手 + 穿库存里更好的盔甲。 */
+    public static final ForgeConfigSpec.BooleanValue SILVER_BELL_AUTO_EQUIP;
+
+    /** 她的装备不吃耐久。 */
+    public static final ForgeConfigSpec.BooleanValue SILVER_BELL_NO_DURABILITY;
+
+    /** 缺材料时她自己动手合成。 */
+    public static final ForgeConfigSpec.BooleanValue SILVER_BELL_AUTO_CRAFT;
+
+    /** 有矿石 + 有燃料就烧一炉。 */
+    public static final ForgeConfigSpec.BooleanValue SILVER_BELL_SMELT;
+
+    /** 把自己用不上的成品朝缔约的人扔过去（关掉就只堆在她自己背包里）。 */
+    public static final ForgeConfigSpec.BooleanValue SILVER_BELL_GIVE_BACK;
 
     /** Q 弹（压扁回弹 + 自转）总开关。纯客户端，服务端不读。 */
     public static final ForgeConfigSpec.BooleanValue SQUASH_ENABLED;
@@ -1310,6 +1347,9 @@ public final class Config {
         CAT_GIRL_CHEST = b.comment("用容器：把多余成品（工具/武器/盔甲，每种留一件）放进你给她绑定的储物点，",
                         "背包里缺矿石时再从那里取一组。储物点用 /apocalypse catgirl chest 绑定；没绑她一个箱子都不碰。")
                 .define("chest", true);
+        CAT_GIRL_GIVE_BACK = b.comment("交付：她自己用不上的成品（同类里更差的那件）直接朝你扔过来，",
+                        "而不是越攒越多把背包塞死。绑了储物点时多余成品归储物点管，这条就不插手。")
+                .define("give_back", true);
         CAT_GIRL_ESCORT = b.comment("护卫：主人被攻击时她会贴到主人与攻击者之间站住（打谁仍由目标选择器决定）。")
                 .define("escort", true);
 
@@ -1330,6 +1370,21 @@ public final class Config {
                         "默认是 Qwen3.5-4B-Claude-4.6-Opus-Reasoning-Distilled（GGUF，Q4_K_S）。",
                         "不用先在 LM Studio 里手动加载：它会按需把模型拉起来（首次多等几秒）。")
                 .define("model", "qwen3.5-4b-claude-4.6-opus-reasoning-distilled");
+        CAT_GIRL_AI_BACKEND = b.comment("谁来当她这颗脑子。两条都走 OpenAI 兼容的 /v1/chat/completions，",
+                        "所以换后端只是换个地址和模型名，她的说话方式与能做的动作完全一样。",
+                        "lmstudio = 本机 LM Studio（默认：离线、不花钱、模型你来挑）。",
+                        "launcher = 启动器自带的模型服务（端点填 launcher_endpoint）。",
+                        "改完要重启服务端：Forge 只在启动时读一次这份配置（实测手改文件与 /reload 都不生效）。",
+                        "进游戏后用 `/apocalypse catgirl ai status` 或 `/apocalypse bell ai status` 确认她接的是哪一路。")
+                .define("backend", "lmstudio");
+        CAT_GIRL_AI_LAUNCHER_ENDPOINT = b.comment("launcher 后端的地址，形如 http://127.0.0.1:<口>/v1。",
+                        "留空 = 没配：backend 选 launcher 时她会立刻回一句「启动器的地址还没填」，",
+                        "不会让玩家对着一个不存在的端口等满超时。写法随意，结尾是主机、/v1、",
+                        "或整条 /v1/chat/completions 都认（和 endpoint 同一套解析）。")
+                .define("launcher_endpoint", "");
+        CAT_GIRL_AI_LAUNCHER_MODEL = b.comment("launcher 后端的模型名（那边 /v1/models 返回什么就写什么）。",
+                        "留空 = 沿用上面 model 的值 —— 两边的模型 id 通常不一样，默认不猜。")
+                .define("launcher_model", "");
         CAT_GIRL_AI_TIMEOUT_MS = b.comment("一轮最多等多久（毫秒）。4B 模型冷启动那一次可能要好几秒；等太久说明机器忙。",
                         "思考型模型（DeepSeek-R1 蒸馏那些）一轮能想十几秒，别卡太紧。")
                 .defineInRange("timeout_ms", 60000, 1000, 300000);
@@ -1370,6 +1425,36 @@ public final class Config {
                         value -> value instanceof String);
         CAT_GIRL_ENCHANT_COST = b.comment("附魔一次的爱心币价格：在她的界面里给装备附魔时扣这么多。")
                 .defineInRange("enchant_cost", 8, 0, 64);
+        b.pop();
+
+        // 银铃接的是猫耳娘同一套大脑（entity/worker/WorkerBrain），所以「怎么干」的数值参数
+        // （work_radius / chop_ticks / mine_radius / prospect / bridge / clear_way / chest …）
+        // 两条载体共用 cat_girl 那一份；这里只放「这条线开不开」的开关，各自能独立关。
+        b.comment("Silver Bell: the neutral maid runs the same worker brain as the cat girl.",
+                        "银铃（中立女仆）：干活行为与猫耳娘共用同一套大脑，所以砍/挖耗时、工作半径、",
+                        "探矿、搭桥、清路、容器这些**数值**都读上面 cat_girl 段（改一处两边一起变）。",
+                        "这一段只管「银铃这条线开不开」，关掉她不影响猫耳娘，反之也一样。")
+                .push("silver_bell");
+        SILVER_BELL_WORKER = b.comment("干活总开关：关掉后她只跟队、自卫、发补给，不再砍树挖矿做东西。")
+                .define("worker", true);
+        SILVER_BELL_FOLLOW = b.comment("缔约之后跟着人走（落后 24 格以上直接传送到身边）。")
+                .define("follow", true);
+        SILVER_BELL_AUTO_JOB = b.comment("自主挑活：看自己背包和周围环境决定砍树 / 挖矿 / 打怪。",
+                        "玩家亲手切过工种（给工具、空手右键、命令）就自动让位。")
+                .define("auto_job", true);
+        SILVER_BELL_PICKUP = b.comment("她会捡地上的掉落物收进自己背包。")
+                .define("pickup", true);
+        SILVER_BELL_AUTO_EQUIP = b.comment("按工种自动换手与穿甲：伐木拿斧、挖矿拿镐、打怪拿剑（没剑用弓弩）。")
+                .define("auto_equip", true);
+        SILVER_BELL_NO_DURABILITY = b.comment("她的装备不吃耐久（主手、盔甲、背包里的可损物品一律修满）。")
+                .define("no_durability", true);
+        SILVER_BELL_AUTO_CRAFT = b.comment("缺工具 / 缺箭时她自己动手合成（材料从她背包里出）。")
+                .define("auto_craft", true);
+        SILVER_BELL_SMELT = b.comment("有矿石 + 有燃料就烧一炉（生铁 → 铁锭这类）。")
+                .define("smelt", true);
+        SILVER_BELL_GIVE_BACK = b.comment("她自己用不上的成品（同类里更差的那件工具/盔甲）朝缔约的人扔过去，",
+                        "而不是全堆在自己包里；材料仍然留下干活用。")
+                .define("give_back", true);
         b.pop();
 
         // 纯客户端效果：像 AI_GIANT_ARROW_SCALE 一样只被渲染代码读取，不参与任何服务端判定，

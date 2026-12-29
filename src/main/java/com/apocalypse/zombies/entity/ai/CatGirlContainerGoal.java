@@ -1,8 +1,9 @@
 package com.apocalypse.zombies.entity.ai;
 
 import com.apocalypse.zombies.Config;
-import com.apocalypse.zombies.entity.CatGirlEntity;
+import com.apocalypse.zombies.entity.worker.WorkerHost;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.item.ArmorItem;
@@ -35,7 +36,7 @@ import java.util.Set;
  *   <li>矿石反过来：背包里矿石少于 {@link #WANT_ORES} 时从箱子里取一组（接着走内部熔炉）。</li>
  * </ul>
  */
-public class CatGirlContainerGoal extends Goal {
+public class CatGirlContainerGoal<W extends Mob & WorkerHost> extends Goal {
 
     /** 走到这么近就能动手（格）。 */
     private static final double REACH = 3.0D;
@@ -46,16 +47,20 @@ public class CatGirlContainerGoal extends Goal {
     /** 背包里矿石少于这个数就从箱子里补。 */
     private static final int WANT_ORES = 4;
 
-    private final CatGirlEntity cat;
+    private final W cat;
     private int cooldown;
 
-    public CatGirlContainerGoal(CatGirlEntity cat) {
+    public CatGirlContainerGoal(W cat) {
         this.cat = cat;
         this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
     }
 
     @Override
     public boolean canUse() {
+        // 银铃 / 猫耳娘共用这批目标：本线总开关关掉、或她还没和人缔约，一律不接管
+        if (!this.cat.workerEnabled() || !this.cat.isBonded()) {
+            return false;
+        }
         if (!Config.CAT_GIRL_CHEST.get() || this.cooldown > 0) {
             if (this.cooldown > 0) {
                 this.cooldown--;

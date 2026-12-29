@@ -24,14 +24,19 @@ import com.mojang.logging.LogUtils;
 import com.apocalypse.zombies.Config;
 import com.apocalypse.zombies.entity.CatGirlCrafting;
 import com.apocalypse.zombies.entity.CatGirlEntity;
-
-import static com.apocalypse.zombies.entity.CatGirlEntity.GOODS_BACKPACK;
+import com.apocalypse.zombies.entity.worker.WorkerHost;
+import net.minecraft.world.entity.Mob;
 import com.apocalypse.zombies.registry.ModItems;
 import com.apocalypse.zombies.registry.ModMenus;
 import org.slf4j.Logger;
 
 /**
- * 猫耳娘的工作台菜单：出售 / 附魔 / 合成 / 购买，四个区域一张界面。
+ * 工作台菜单：出售 / 附魔 / 合成 / 购买，四个区域一张界面。
+ *
+ * <p><b>两条载体共用这一张</b>：菜单只认 {@link WorkerHost}（谁实现了谁来开），
+ * 宿主从实体 id 还原、既当 {@code Mob}（判距离 / 存活）又当 {@code WorkerHost}（库存 / 缔约），
+ * 提示词条按宿主的 {@link WorkerHost#langNamespace()} 取，所以银铃打开看到的是「银铃」的话。
+ * 注册名沿用 {@code cat_girl_trade}，因为它就是这个菜单的 id。</p>
  *
  * <ul>
  *   <li><b>出售</b>：给予格放任意物品（含模组物品，爱心币除外）→ 回报格出等值爱心币。</li>
@@ -75,12 +80,12 @@ public class CatGirlTradeMenu extends AbstractContainerMenu {
     public static final int PLAYER_ROW_Y = 10000;
 
     /** 她的物品栏（快捷栏）那一行的 y：背包 3 行下留 4px，与原版背包同款。 */
-    public static final int GOODS_HOTBAR_Y = GOODS_Y + GOODS_BACKPACK / 9 * SLOT_PITCH + 4;
+    public static final int GOODS_HOTBAR_Y = GOODS_Y + WorkerHost.GOODS_BACKPACK / 9 * SLOT_PITCH + 4;
 
     /** 玩家快捷栏那一行在面板里的 y：她那一行下面留 4px，两排快捷栏不贴在一起。 */
     public static final int HOTBAR_Y = GOODS_HOTBAR_Y + SLOT_PITCH + 4;
 
-    public static final int GOODS_COUNT = CatGirlEntity.GOODS_SIZE;
+    public static final int GOODS_COUNT = WorkerHost.GOODS_SIZE;
 
     /**
      * 她库存第 i 格在面板里的坐标：0–8 是物品栏（最下面一行），9–35 是背包（上面三行）。
@@ -92,17 +97,19 @@ public class CatGirlTradeMenu extends AbstractContainerMenu {
 
     /** 见 {@link #goodsSlotX}：物品栏在最后一行（原版玩家的快捷栏在底部）。 */
     public static int goodsSlotY(int index) {
-        if (index < CatGirlEntity.GOODS_HOTBAR) {
+        if (index < WorkerHost.GOODS_HOTBAR) {
             return GOODS_HOTBAR_Y;
         }
-        return GOODS_Y + (index - CatGirlEntity.GOODS_HOTBAR) / 9 * SLOT_PITCH;
+        return GOODS_Y + (index - WorkerHost.GOODS_HOTBAR) / 9 * SLOT_PITCH;
     }
     public static final int PLAYER_START = GOODS_START + GOODS_COUNT;
 
     /** 附魔等级（等效于附魔台 20 级投入）。 */
     private static final int ENCHANT_LEVEL = 20;
 
-    private final CatGirlEntity catGirl;
+    /** 宿主的两面：界面与逻辑要分别按 {@code WorkerHost}（库存 / 缔约）和 {@code Mob}（距离）问。 */
+    private final WorkerHost host;
+    private final Mob worker;
     private final Player player;
 
     private final Container sellInput = new SimpleContainer(1);
@@ -127,8 +134,9 @@ public class CatGirlTradeMenu extends AbstractContainerMenu {
         super(ModMenus.CAT_GIRL_TRADE.get(), windowId);
         this.player = playerInventory.player;
         Entity entity = this.player.level().getEntity(entityId);
-        this.catGirl = entity instanceof CatGirlEntity girl ? girl : null;
-        Container goods = this.catGirl != null ? this.catGirl.getGoods() : new SimpleContainer(GOODS_COUNT);
+        this.host = entity instanceof WorkerHost girl ? girl : null;
+        this.worker = entity instanceof Mob mob ? mob : null;
+        Container goods = this.host != null ? this.host.getGoods() : new SimpleContainer(GOODS_COUNT);
         this.craftSlots = new TransientCraftingContainer(this, 3, 3);
 
         // ---- 出售区 ----
@@ -241,8 +249,24 @@ public class CatGirlTradeMenu extends AbstractContainerMenu {
         }
     }
 
-    public CatGirlEntity getCatGirl() {
-        return this.catGirl;
+    /** 打开这张界面的同伴；实体已不在世界 / 不是干活载体时为 null（菜单变成只读的壳）。 */
+    public WorkerHost getHost() {
+        return this.host;
+    }
+
+    /**
+     * Java 的交叉类型（{@code Mob & WorkerHost}）不能当字段类型写，所以宿主只能分两面存。
+     * 泛型调用（{@code CatGirlCrafting} 那批 {@code <W extends Mob & WorkerHost>}）要一个
+     * 同时满足两边的值，就从这里过一次手 —— 两个字段本来就指向同一个对象。
+     */
+    @SuppressWarnings("unchecked")
+    private static <W extends Mob & WorkerHost> W asWorker(WorkerHost host) {
+        return (W) host;
+    }
+
+    /** 词条命名空间：宿主不在时退回猫耳娘的键（菜单此时也只是个空壳，不会有真实文案）。 */
+    public String langNamespace() {
+        return this.host != null ? this.host.langNamespace() : "cat_girl";
     }
 
     /**
@@ -267,7 +291,8 @@ public class CatGirlTradeMenu extends AbstractContainerMenu {
         }
         CatGirlCrafting.Result result;
         try {
-            result = CatGirlCrafting.craftOrder(this.catGirl, server, sample.copyWithCount(1), 1, this.player);
+            result = CatGirlCrafting.craftOrder(asWorker(this.host), server,
+                    sample.copyWithCount(1), 1, this.player);
         } catch (RuntimeException e) {
             // 这条路径跑在服务端每 tick 的 broadcastChanges 里：异常逃出去 = 整个服务端崩
             // （1.1.75 的崩溃就是这么出来的）。记日志、当作这次没做成，绝不带崩存档。
@@ -275,15 +300,16 @@ public class CatGirlTradeMenu extends AbstractContainerMenu {
             return;
         }
         String hint;
+        String ns = langNamespace();
         switch (result.status) {
             case OK -> {
                 this.orderResult.setItem(0, result.product.copy());
                 this.lastOrderHint = "";
                 return;
             }
-            case NO_MATERIALS -> hint = "cat_girl.order.no_materials";
-            case NO_COINS -> hint = "cat_girl.order.no_coins";
-            case NO_RECIPE -> hint = "cat_girl.order.no_recipe";
+            case NO_MATERIALS -> hint = ns + ".order.no_materials";
+            case NO_COINS -> hint = ns + ".order.no_coins";
+            case NO_RECIPE -> hint = ns + ".order.no_recipe";
             default -> {
                 return;
             }
@@ -308,7 +334,7 @@ public class CatGirlTradeMenu extends AbstractContainerMenu {
         if (!this.player.level().isClientSide) {
             this.updateSellResult();
             this.updateEnchantOffer();
-            if (this.catGirl != null) {
+            if (this.host != null) {
                 this.updateOrder();
             }
         }
@@ -330,6 +356,7 @@ public class CatGirlTradeMenu extends AbstractContainerMenu {
             this.sellResult.setItem(0, ItemStack.EMPTY);
             return;
         }
+        // 价目表是全局一份（爱心币经济共用），两条载体同价
         int coins = Math.min(64, CatGirlEntity.coinValue(in) * in.getCount());
         this.sellResult.setItem(0, coins <= 0 ? ItemStack.EMPTY : new ItemStack(ModItems.LOVE_COIN.get(), coins));
     }
@@ -373,21 +400,22 @@ public class CatGirlTradeMenu extends AbstractContainerMenu {
 
     /** 用爱心币买下第 index 格：价格 = 价值 × 数量，钱不够给一记催肥粒子。 */
     private void tryBuy(int index, Player player) {
-        if (this.catGirl == null) {
+        if (this.host == null) {
             return;
         }
-        ItemStack goodsStack = this.catGirl.getGoods().getItem(index);
+        ItemStack goodsStack = this.host.getGoods().getItem(index);
         if (goodsStack.isEmpty()) {
             return;
         }
         int price = Math.max(1, CatGirlEntity.coinValue(goodsStack) * goodsStack.getCount());
         if (this.countCoins(player) < price) {
-            this.catGirl.angryParticles();
-            player.displayClientMessage(Component.translatable("cat_girl.trade.not_enough", price), true);
+            this.host.angryParticles();
+            player.displayClientMessage(Component.translatable(
+                    langNamespace() + ".trade.not_enough", price), true);
             return;
         }
         this.consumeCoins(player, price);
-        ItemStack bought = this.catGirl.getGoods().removeItem(index, goodsStack.getCount());
+        ItemStack bought = this.host.getGoods().removeItem(index, goodsStack.getCount());
         if (!player.getInventory().add(bought)) {
             player.drop(bought, false);
         }
@@ -462,9 +490,10 @@ public class CatGirlTradeMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        return this.catGirl != null
-                && this.catGirl.isAlive()
-                && this.catGirl.isTame()
-                && player.distanceToSqr(this.catGirl) <= 64.0D;
+        return this.host != null
+                && this.worker != null
+                && this.worker.isAlive()
+                && this.host.isBonded()
+                && player.distanceToSqr(this.worker) <= 64.0D;
     }
 }

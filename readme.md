@@ -5,7 +5,7 @@ Forge 1.20.1 的末日僵尸模组。僵尸按全局等级与尸潮波次逐阶�
 
 | | |
 |---|---|
-| **当前版本** | `6.18.0` |
+| **当前版本** | `6.19.0` |
 | **Minecraft** | 1.20.1 |
 | **Forge** | 47.4.0+（开发机运行实例 47.4.27） |
 | **GeckoLib** | 4.8.4 —— **硬依赖**（`mandatory=true`），由玩家自行安装，本模组不捆绑 |
@@ -265,9 +265,10 @@ cp build/libs/apocalypse_zombies-<ver>.jar \
 /apocalypse tiers                      # 列出全部阶位
 ```
 
-猫耳娘（找 16 格内属于你的那一只）：
+猫耳娘 / 银铃（都找 16 格内属于你的那一位；**同一棵子命令树的两个名字**，6.19.0 起银铃全都认）：
 
 ```
+/apocalypse bell auto                  # 下面每一条把 catgirl 换成 bell 就是银铃
 /apocalypse catgirl auto               # 开关她的自主模式
 /apocalypse catgirl chest [clear]      # 绑定 / 解绑储物点
 /apocalypse catgirl craft <物品id> [数量]   # 订做：她掏自己的料做，手续费从你的爱心币扣
@@ -277,6 +278,10 @@ cp build/libs/apocalypse_zombies-<ver>.jar \
 /apocalypse catgirl ai <一句话>             # 本机模型听懂人话（/apocalypse catgirl ai status 自检）
 /apocalypse catgirl recipes [命名空间]      # 她会做的配方（调试用）
 ```
+
+两条线共用一套实现（`entity/worker/WorkerBrain`），所以命令的行为完全一致：`auto` 关掉的是**她自己的**
+自主开关（存档字段），不是配置段；`chest` 各绑各的储物点；`craft` 扣的是**她**的料 + 你的爱心币手续费。
+16 格内两位都是你的、且都在，命令取**离你更近的那一位**（`/apocalypse catgirl recipes` 例外，它不看实体）。
 
 挖掘订单的数量上限走配置 `cat_girl.mine_max_blocks`（**默认 64，范围 1~64**，这也是「一键挖掘对应物品」的硬上限 ——
 命令里写多大都会被夹住）；搜索范围走 `cat_girl.mine_radius`（默认 24 格，4~64）。**这两项都能在
@@ -293,8 +298,9 @@ cp build/libs/apocalypse_zombies-<ver>.jar \
 | `evolution` | 进化速度、生成带阶概率、各阶数值 |
 | `hordes` | 尸潮波次规模、触发条件 |
 | `specials` | 特殊敌对生物：`elite_natural_spawn` / `elite_spawn_weight` / `elite_horde_from_wave` / `elite_horde_max_per_wave` / `elite_aura_enabled` + `elite_aura_radius`（6.17.0 起：苍白百合与午夜辫的持续光环——圈内僵尸吃增益、玩家吃减益） |
-| `cat_girl` | 猫耳娘：`auto`（自主模式）、`mine_radius` / `mine_max_blocks`（一键挖掘的范围 / 上限）、`universal_tool`（全功能工具）、`mine_all` / `mine_protected`（挖什么 / 绝不挖什么）、`station_use` / `station_radius` / `station_self_craft`（工作方块） |
-| `ai` | 本机 **LM Studio** 助理（1.1.84 起）：`enabled` / `model` / `endpoint`（默认 `http://127.0.0.1:1234/v1`）/ `timeout_ms` / `num_ctx` / `json_schema` |
+| `cat_girl` | 猫耳娘：`auto`（自主模式）、`mine_radius` / `mine_max_blocks`（一键挖掘的范围 / 上限）、`universal_tool`（全功能工具）、`mine_all` / `mine_protected`（挖什么 / 绝不挖什么）、`station_use` / `station_radius` / `station_self_craft`（工作方块）、`give_back`（**6.19.0 新增，默认开**：把自己用不上的成品朝你扔回去） |
+| `silver_bell` | **银铃（6.19.0 起）**：`worker`（总开关）、`follow`（跟队）、`auto_job`（自主挑活）、`pickup`（捡掉落）、`auto_equip`（按工种换工具 + 穿甲）、`no_durability`（装备不吃耐久）、`auto_craft`（缺料自己做）、`smelt`（有炉子就烧）、`give_back`（成品回递）。**只有这 9 项是银铃自己的**；「怎么干」的数值参数（工作半径 / 砍挖耗时 / 探矿 / 搭桥 / 清路 / 容器 / 挖掘上限……）与猫耳娘**共用 `[cat_girl]` 那一套** |
+| `ai` | 本机 **LM Studio** 助理（1.1.84 起）：`enabled` / `model` / `endpoint`（默认 `http://127.0.0.1:1234/v1`）/ `timeout_ms` / `num_ctx` / `json_schema`；**6.19.0 起多出 `backend`**（`lmstudio` 默认 / `launcher`）+ `launcher_endpoint` + `launcher_model` —— 两条后端说同一种话，换的只是地址与模型名 |
 | `player_mine` | **玩家一键挖掘**（1.1.81 起）：`enabled`（默认开）、`targets`（连带哪些方块：0 只矿石 / 1 矿石+自然方块 / 2 任何可挖方块）、`radius` / `max_blocks`（范围 / 上限 64）、`vein_only`（只连带连通矿脉）、`require_correct_tool`（工具不对口不连带）、`consume_durability`（扣耐久）、`sneak_disables`（潜行只挖一格）、`to_inventory`（产物进背包 —— 连带砸下来的那几格**和你亲手砸的那一格**都算，1.2.4 起）、`protected`（追加保护名单）、`highlight`（瞄准时把会连带的方块描边画出来，默认开）、`count`（瞄准时在准星下方显示「会连挖几格」，默认开） |
 | `player_fell` | **斧子一键砍伐**（6.3.0 起）：`enabled`（默认开）、`take_leaves`（连带清树冠，树叶不扣耐久，默认开）、`max_blocks`（原木+树叶合计上限，默认 128、最高 256）、`consume_durability`（每根原木扣 1 耐久，默认开）、`sneak_disables`（潜行只砍一格）、`to_inventory`（原木 / 树苗 / 苹果进背包）、`highlight` / `count`（绿色描边 + 准星下「会砍倒几格」）。斧头+原木的目标归它，一键挖掘自动让路 |
 | `compat` | **外家模组兼容**：`copper_recipe_dedup`（1.2.1 起，铜装备同形配方去重）、`restore_vanilla_recipes`（6.3.0 起，把 hcsurvival 用「1 个屏障」禁掉的原版石×5 / 木斧镐锄×3 假配方换回真原版配方；认不得的屏障假配方直接剔除） |
@@ -302,7 +308,7 @@ cp build/libs/apocalypse_zombies-<ver>.jar \
 | `mythic_tool` | **神话工具拆不可破坏方块**（6.15.0 起）：`enabled`（总开关）、`mode`（`shatter` 右键一击 / `mine` 按住左键钻 / `both`）、`quality_key` + `quality_value`（认哪个 NBT 键算「神话品质」，默认 `cd_quality` = `mythic`）、`accept_model_data`（也认 `CustomModelData=15001`）、`extra_tools`（额外点名的物品 id）、`by_hardness`（**硬度 -1 自动全部纳入**，别的模组自造的不可破坏方块跟着生效）、`blocks` / `deny`（目标名单 / 黑名单，黑名单压过一切、默认空——末地那两格 6.15.0 起已挪进目标名单）、`block_entities`（带方块实体的也拆）、`drop_self`（没战利品表就掉本体）、`mine_ticks`（钻一格几 tick）、`cooldown_ticks` / `rate_limit`（限速）、`reach`（服务端校验距离）、`effects`（演出强度 0~200，0=只掉东西不放特效）、`sound`（叠一层崩裂音） |
 
 > **图形界面**：`模组列表 → 选中 Apocalypse Zombies → 配置`（1.1.79 起真能用了）——
-> 列出**全部 232 项配置**，布尔点开/关、数字直接填、列表用逗号分隔，点「完成」立刻写回上面那个 TOML 文件。
+> 列出**全部 308 项配置**，布尔点开/关、数字直接填、列表用逗号分隔，点「完成」立刻写回上面那个 TOML 文件。
 > 也就是说：界面和手改是**同一份配置**，不存在两套。
 
 > `specials.elite_spawn_weight` 改完要**重进世界**才生效 —— biome modifier 在加载时烘焙。
@@ -310,6 +316,55 @@ cp build/libs/apocalypse_zombies-<ver>.jar \
 ---
 
 ## 更新日志
+
+### 6.19.0 — 2026-12-29
+
+**银铃拿到和猫耳娘同一套「自己找活干」的脑子：干活逻辑从猫耳娘身上整块搬进共用组件，命令层与 AI 层一起改成载体无关；另加成品回递与可切换的 AI 后端。**
+
+猫耳娘那套（自己找活 → 按工种换工具 → 砍树 / 挖矿 / 打怪 → 缺料自己做 → 有炉子就烧 → 捡地上掉落 →
+绑了箱子就收纳）此前全长在 `CatGirlEntity` 一个类里，银铃只能跟着人跑。两条线**没有共同父类**
+（一个要占玩家的宠物栏、一个刻意不占），所以走组合：`entity/worker/WorkerHost`（契约）+
+`WorkerBrain`（本体），跟 `EliteAbilityDriver.Hooks` 是同一个路子。
+
+- **`WorkerBrain<W extends Mob & WorkerHost>` 是唯一的实现处**：36 格库存（9 快捷 + 27 背包）、
+  按工种换主手、自动穿甲、拾取、工作方块认定、挖掘订单、容器收纳、制作与熔炼驱动、存档读写都在里面。
+  `CatGirlEntity` 因此从 1220 行瘦到 899 行（搬走的那 300 多行进 `WorkerBrain`，909 行），
+  行为一个字没改；`SilverBellEntity` 从 276 行长到 818 行，全是「实现接口 + 挂目标 + 缔约入口」。
+- **NBT 键名与语言键由 `WorkerBrain.Keys` 注入**：猫耳娘 `Keys("CatGirl", "cat_girl")`、
+  银铃 `Keys("SilverBell", "silver_bell")`。老存档照旧读得到（猫耳娘沿用原名），两只互不串数据；
+  工作台界面与提示语按命名空间取词条 —— 同一张菜单，她说「猫耳娘」、她说「银铃」。
+- **`entity/ai/` 那批目标全部泛型化**（`<T extends Mob & WorkerHost>`），`CatGirlCrafting` /
+  `CatGirlHarvest` / `CatGirlStation` 一并改成只认 `WorkerHost`。Java 的交叉类型只能写在**类型参数的
+  边界**上，字段、参数、lambda 参数位置都不行，所以链路里到处是泛型方法；命令层要拿「最近的那位」时
+  用不上泛型，就在接口上补了 `level()` / `blockPosition()` / `getHealth()` / `workerName()` 几个
+  **透传声明**（本来就是 `Mob` 的公开方法，不需要实现）。
+- **开关分两层**：`[silver_bell]` 段 9 项管「这条线开不开 / 开哪几样」，30 多个「怎么干」的数值
+  **两边共用** —— 否则玩家想停掉银铃就得把猫耳娘的功能一起关掉。
+- **银铃跟队是新写的一个目标**（`entity/ai/WorkerFollowGoal`）：她不是 `TamableAnimal`，
+  拿不到原版跟班那条 `FollowOwnerGoal`。
+- **成品回递 `give_back`（两条线各一份，默认开）**：每 2 秒（40 tick）看一次，把「同类里她自己更差的那件」
+  朝缔约的人扔过去 —— 手上 / 身上那件加库存里最好的那件留下，**材料一件都不动**（递出去就是拆她自己做
+  装备的台），**绑了储物点时这条整个不生效**（多余成品归 `chest` 那条路），16 格外 / 旁观 / 她死了都不扔。
+  递出去时在聊天栏留一行「她把 X 递给了你」。
+- **命令一棵树、两个名字**：`/apocalypse catgirl …` 与 `/apocalypse bell …`。Brigadier 的同一个子节点
+  不能挂在两个父节点下，所以按根名把子树重建一遍（`workerTree(rootName)`）。
+- **AI 后端可切换**（`cat_girl.ai.backend` = `lmstudio`（默认）/ `launcher`）：两条都走 OpenAI 兼容的
+  `/v1/chat/completions`，请求体与回包解析完全复用 `LmStudioWire`，所以换后端只换两个字符串
+  （`launcher_endpoint` + `launcher_model`，后者留空则沿用 `model`），提示词与动作白名单一个字都不动 ——
+  换后端不会把已经调好的行为再赌一次。`backend = launcher` 而地址留空时她**立刻**回一句「地址还没填」，
+  不会让玩家对着不存在的端口等满超时。`launcher` 这一路**没有内置默认地址**，因为这份 COMMON 配置会同步给
+  客户端，任何写进去的地址 / 口令都等于公开。
+- **⚠ 换后端要重启服务端**：实机验过 —— 手改 TOML 里的 `backend`、以及跑 `/reload`，状态行都还是旧值。
+  Forge 的 COMMON 配置只在启动时读一次，代码里「每次说话现读」读的是那份已经加载进内存的值。
+
+> **验证做到哪一步**：无头开发服（`./gradlew runServer`）实测 `Config registry: 308 entries`、启动与
+> `/reload` 全程没有本模组的异常栈、`[silver_bell]` 九项与新 `[cat_girl.ai]` 三项按默认值正确写出、
+> 两只都能召唤并自己 tick 25 秒、活体上读得到 `SilverBellGoods` / `SilverBellJob` / `CatGirlGoods`、
+> `/apocalypse bell ai status` 与 `/apocalypse catgirl ai status` 同源，且按 launcher 配置重启后状态行确实
+> 变成 `launcher @ http://… · 模型 stub-model`。
+> **仍未做客户端目视**：27 格背包界面的实际排布、砍树换斧 / 挖矿换镐 / 打怪换剑弓的真机切换手感、
+> 成品回递的抛物线与音效、以及和 LM Studio 的一轮完整对答 —— 这些需要玩家在场，服务端探针造不出
+> `ServerPlayer`，`give_back` 与 `ai <一句话>` 两条路径都要求「16 格内属于玩家的那一位」。
 
 ### 6.18.0 — 2026-12-28
 
