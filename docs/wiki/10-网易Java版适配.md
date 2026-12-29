@@ -131,12 +131,24 @@
 > 起 67 个改动源文件涉及 49 个 forge 类，39 个做了成员差集、10 个同版本构件跳过，47.4.0-only 成员零命中）；
 > `check_netease_link.py` → 出货包 **1690 条**原版成员引用（6.18.0 是 1670 条，多出的 20 条正是 `WorkerBrain`
 > 与 `SilverBellEntity` 那批新类）、380 个被点名类、索引 516 个类、**0 条解析不到**、0 个类整体缺场；
-> `deploy_netease.py --no-build --no-deploy` → 包内自检 **12 项全过**。
+> `deploy_netease.py --no-build --no-deploy` → 包内自检 **12 项全过**（当天稍后改成包内打版本戳，见下一段，现在是 16 项）。
 >
-> 产物：`build/netease/apocalypse_zombies-6.19.0-netease.jar`（**41,435,589 B · 953 条目 · 385 个 class**，
-> md5 `0f07b4d6d63c…`，与 `build/libs/apocalypse_zombies-6.19.0.jar` **逐字节相同**；无 `META-INF/jarjar/`；
-> 包内确认**没有** `RecipeProbe` 类 —— 工作树里那个探针类仍未跟踪）+ 并列安装的
+> 产物（**已改：包内版本也打 `-netease`**）：`build/netease/apocalypse_zombies-6.19.0-netease.jar`
+> （**41,435,600 B · 953 条目 · 385 个 class**，md5 `450a977ddfcf…`，包内 `mods.toml` 的 version =
+> `6.19.0-netease`、manifest `Implementation-Version` 同值；无 `META-INF/jarjar/`；包内确认**没有**
+> `RecipeProbe` 类 —— 工作树里那个探针类仍未跟踪）+ 并列安装的
 > `geckolib-forge-1.20.1-4.8.4.jar`（443 条目 · md5 `69531785e71b…`）。
+>
+> **为什么改**：第一版按老办法发（`neteaseJar` 只把开发包改名，41,435,589 B · md5 `0f07b4d6d63c…`，
+> 与 `build/libs/apocalypse_zombies-6.19.0.jar` 逐字节相同），结果**只有文件名**带 `-netease` ——
+> 客户端模组列表、DEBUG 日志的 `Found valid mod file … versions {6.19.0}`、崩溃报告里都和 main 的包一模一样，
+> 装错包或两家版本对不上都看不出来。现在 `mod_version` 在构建时就是 `<ver>-netease`
+> （`processResources` 只有一个变量可 expand，`mods.toml` 与 manifest 都从它来），`neteaseJar` 在
+> **执行期**硬拦没后缀的调用（`doFirst` 抛 `GradleException`，不用配置期抛，免得连带 `tasks`/其他构建报错）。
+> 同源证明随之从「整包 md5 相同」改成更强的**逐条目 CRC 相同、只允许 `META-INF/mods.toml` 与
+> `MANIFEST.MF` 两份版本戳不同**，manifest 再单独断言只有 `Implementation-Version` /
+> `Implementation-Timestamp` 两个键变了 —— 包内自检因此 **12 → 16 项**，重跑后链接门禁仍是
+> 1690 条引用 0 条未解析（385 个 class、条目数与 CRC 全同 ⇒ 字节码没变，只是版本戳变了）。
 >
 > **本轮仍未装机**，但要说清楚一件事：中途有一次**误跑** —— `python tools/deploy_netease.py --help` 被当默认参数
 > 处理（脚本只认 `--no-build` / `--no-deploy` 两个字面量，未知参数一律忽略），于是走了完整部署路径，
@@ -194,9 +206,12 @@
   apocalypse_zombies-1.1.42-netease.jar` 与 `geckolib-forge-1.20.1-4.8.4.jar` 同在、`Found 0 mod requirements missing`，
   跑在 `forge-1.20.1-47.3.0-universal.jar` + `client-1.20.1-20230612.114412-srg.jar` 上 ⇒ 网易侧加载链路**通**。
   1.1.46 是同一链路的新包，待现场按上面两条判据复验。
-- **`-netease` 后缀已恢复**：`build.gradle` 新增 `neteaseJar`（Copy：把 reobf 后的交付包改名为
-  `apocalypse_zombies-<ver>-netease.jar` 落 `build/netease/`，与依赖包同位），脚本装的就是这一份。
+- **`-netease` 后缀：文件名之外，6.19.0 起连包内版本一起打**：`build.gradle` 的 `neteaseJar`（Copy）
+  把 reobf 后的交付包拷成 `apocalypse_zombies-<ver>-netease.jar` 落 `build/netease/`，与依赖包同位，脚本装的就是这一份。
   **刻意不写 `build/libs`**：Copy 会把整个目录声明成输出，与 `jar` 任务的输出目录重叠会被 Gradle 拒绝。
+  后缀要在**构建时**给（`-Pmod_version=<ver>-netease`），不是事后改包：包内 `mods.toml` 的 version 与 manifest 的
+  `Implementation-Version` 都来自同一个 `mod_version`，事后改名会让模组列表与 DEBUG 日志把它报成 main 的那个版本。
+  `neteaseJar` 的 `doFirst` 会拒绝没后缀的调用；`tools/deploy_netease.py` 已经改成两轮构建（第一轮出开发包、第二轮出网易包）。
   将来要做差异化构建（例如网易版剥掉借用资源）就在该任务的 `from` 里加过滤。
 - **客户端本身可用（排除环境问题）**：18:14:30 那次会话（当时 `mods/` 里没有我们的包）走到
   `Setting user: 七零喵团队` → 18:15:45「加入了游戏」，正常进世界。
@@ -274,7 +289,7 @@ Gradle 的隐式依赖校验而构建失败。文件名保持 `geckolib-forge-1.
 ### 部署到网易客户端
 
 ```bash
-python tools/deploy_netease.py            # 构建 + 包内自检(15 项) + 装入网易 mods/
+python tools/deploy_netease.py            # 两轮构建 + 包内自检(16 项) + 装入网易 mods/
 python tools/deploy_netease.py --no-build # 复用已有产物，只做出货与部署
 ```
 
@@ -344,7 +359,7 @@ python tools/deploy_netease.py --no-build # 复用已有产物，只做出货与
 | 文件 | 关系 |
 |---|---|
 | `build.gradle` | `neteaseBundledLibs` 配置 + `neteaseLibs` 任务（文件末尾），含"为什么不能内嵌"的实证注释 |
-| `tools/deploy_netease.py` | 网易出货脚本：构建 + 15 项包内自检 + 并列安装两个 jar |
+| `tools/deploy_netease.py` | 网易出货脚本：两轮构建（网易包 `-Pmod_version=<ver>-netease`）+ 16 项包内自检 + 并列安装两个 jar |
 | `tools/check_netease_api.py` | **Forge API 面**门禁：72 个 forge import 逐个查平台 jar + 改动文件的成员差集（47.4.0 编译 → 47.3.0 运行） |
 | `tools/check_netease_link.py` | **原版字节码链接面**门禁：出货 jar 的每条 `net/minecraft` 引用按 SRG 名 + 描述符在平台 jar 集合里按继承链解析；平台 classpath **把 `forge-*-client.jar`（打过补丁的原版类）排在未打补丁的 srg jar 前** |
 | `src/main/resources/META-INF/mods.toml` | geckolib 依赖声明（**不要删**） |

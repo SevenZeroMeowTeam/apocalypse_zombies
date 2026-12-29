@@ -20,9 +20,13 @@ mods.toml 里那条 `mandatory=true` 的 geckolib 依赖因此必须先解决，
 
 验收项（全部为硬断言，任一不过就退出码非 0）
 --------------------------------------------
- 1. 两个产物都存在：`apocalypse_zombies-<ver>-netease.jar`（`neteaseJar` 改名出的网易产物）
+ 1. 两个产物都存在：`apocalypse_zombies-<ver>-netease.jar`（`neteaseJar` 出的网易产物）
     与 `geckolib-forge-1.20.1-<glver>.jar`（`neteaseLibs` 导出的依赖），都在 build/netease/。
-    `-netease.jar` 与 build/libs/ 的开发包**逐字节相同**（Copy 任务只改名），本脚本会核对 md5。
+    **版本串带 `-netease`**：网易包用 `-Pmod_version=<ver>-netease` 构建，所以包内 `mods.toml` 的
+    version 与 manifest 的 Implementation-Version 也是 `<ver>-netease` —— 客户端模组列表、DEBUG 日志
+    (`… mods - versions {6.19.0-netease}`)、崩溃报告里都能一眼分出是哪家包（6.19.0 之前只改文件名，
+    包内与 main 的包完全同相）。同源核对因此不能整包比 md5，改成硬断言：
+    **除 `META-INF/mods.toml` 外逐条目 CRC 全同**，且那份 mods.toml **只差 version 那一行**。
  2. 本模组 jar **不含** `META-INF/jarjar/`（含了就会静默退出）；其 `mods.toml` 仍声明
     `geckolib` 且 `mandatory=true` —— 这正是依赖必须并列装的理由。
  3. 依赖 jar 身份自洽：modId 是 `geckolib`、版本等于 `gradle.properties` 的 `geckolib_version`、
@@ -120,33 +124,88 @@ def read_geckolib_version():
     raise SystemExit('gradle.properties 里找不到 geckolib_version')
 
 
-def build():
+def build(version):
     print('== 1/4 构建 ==')
     gradlew = os.path.join(ROOT, 'gradlew.bat' if os.name == 'nt' else 'gradlew')
-    # jar: 本模组（reobfJar 会跟着跑）；neteaseJar: 改名为 -netease.jar 落 build/netease/；
-    # neteaseLibs: 把 GeckoLib 的**生产版**导出到 build/netease/
+    # 两轮同一个工作树：
+    #   1) 不带后缀的开发包 —— 网易包要跟它逐条目比 CRC，证明「同一份源码，只换了版本串」
+    #   2) 带 -Pmod_version=<ver>-netease 的 neteaseJar + neteaseLibs（GeckoLib 的**生产版**导出）
     # 先带 --offline：生产版一般已在 Gradle 缓存里。实测联网解析会挂在上游 CDN 的 443 上
     # （4 分钟零进展），缓存命中时只要 23 秒。离线失败（缓存里没有）才退回联网。
-    cmd = [gradlew, 'jar', 'neteaseJar', 'neteaseLibs', '--console=plain', '--offline']
-    print('  $ ' + ' '.join(cmd))
-    r = subprocess.run(cmd, cwd=ROOT)
-    if r.returncode != 0:
-        print('  !! 离线构建失败（多半是缓存里没有 GeckoLib 生产版）→ 退回联网重试，可能长时间卡在网络上')
-        cmd = [c for c in cmd if c != '--offline']
+    steps = [
+        [gradlew, 'jar', '--console=plain', '--offline'],
+        [gradlew, 'neteaseJar', 'neteaseLibs', '--console=plain', '--offline',
+         '-Pmod_version=%s-netease' % version],
+    ]
+    for cmd in steps:
         print('  $ ' + ' '.join(cmd))
         r = subprocess.run(cmd, cwd=ROOT)
-    if r.returncode != 0:
-        raise SystemExit('构建失败（退出码 %d）' % r.returncode)
+        if r.returncode != 0:
+            print('  !! 离线构建失败（多半是缓存里没有 GeckoLib 生产版）→ 退回联网重试，可能长时间卡在网络上')
+            cmd = [c for c in cmd if c != '--offline']
+            print('  $ ' + ' '.join(cmd))
+            r = subprocess.run(cmd, cwd=ROOT)
+        if r.returncode != 0:
+            raise SystemExit('构建失败（退出码 %d）：%s' % (r.returncode, ' '.join(cmd[1:3])))
 
 
-def inspect(jar_path, dev_jar_path, dep_path, geckolib_version):
-    """包内自检：本模组 jar 必须干净（无 jar-in-jar），依赖 jar 必须身份正确。"""
+def zip_crcs(path):
+    with zipfile.ZipFile(path) as z:
+        return {i.filename: i.CRC for i in z.infolist()}
+
+
+def mod_version_in(jar_path, mod_id):
+    """取包内 mods.toml 里指定 modId 的 version（dependencies 段也有 version 行，不能盲取第一条）。"""
+    with zipfile.ZipFile(jar_path) as z:
+        raw = z.read('META-INF/mods.toml').decode('utf-8', 'replace')
+    for block in re.split(r'(?m)^\s*\[\[(?:mods|dependencies[^\]]*)\]\]\s*$', raw):
+        if re.search(r'modId\s*=\s*"%s"' % re.escape(mod_id), block):
+            m = re.search(r'(?m)^\s*version\s*=\s*"([^"]+)"', block)
+            if m:
+                return m.group(1), raw
+    return None, raw
+
+
+def inspect(jar_path, dev_jar_path, dep_path, geckolib_version, version):
+    """包内自检：本模组 jar 必须干净（无 jar-in-jar）、版本串带 -netease，依赖 jar 身份正确。"""
     print('== 2/4 包内自检 ==')
+    net_ver, net_toml = mod_version_in(jar_path, MOD_ID)
+    check(net_ver == '%s-netease' % version, '包内 mods.toml 的 version == <ver>-netease',
+          '读到 %s（客户端模组列表与 DEBUG 日志显示的就是它）' % net_ver)
     if os.path.isfile(dev_jar_path):
-        check(md5(jar_path) == md5(dev_jar_path), '-netease 产物与开发包逐字节相同',
-              'neteaseJar 只改名不改内容（md5 %s）' % md5(jar_path)[:12])
+        dev_ver, dev_toml = mod_version_in(dev_jar_path, MOD_ID)
+        n_crc, d_crc = zip_crcs(jar_path), zip_crcs(dev_jar_path)
+        only_net = sorted(set(n_crc) - set(d_crc))
+        only_dev = sorted(set(d_crc) - set(n_crc))
+        check(not only_net and not only_dev, '条目名集合与开发包相同',
+              ('网易多 %s / 少 %s' % (only_net[:2], only_dev[:2])) if (only_net or only_dev)
+              else '%d 条目全同' % len(n_crc))
+        # 版本戳只可能落在这两份文件里：mods.toml（expand）与 MANIFEST.MF
+        # （build.gradle 给 Implementation-Version 用的是 project.jar.archiveVersion）
+        STAMP = {'META-INF/mods.toml', 'META-INF/MANIFEST.MF'}
+        diff = sorted(n for n in set(n_crc) & set(d_crc) if n_crc[n] != d_crc[n])
+        check(set(diff) <= STAMP, '除版本戳两份文件外逐条目 CRC 全同（同一份源码、同一次编译）',
+              'CRC 不同的条目：%s' % (', '.join(diff[:4]) or '无')
+              + '（只允许 %s）' % '/'.join(sorted(x.split('/')[-1] for x in STAMP)))
+
+        def mf(path):
+            with zipfile.ZipFile(path) as z:
+                # manifest 是 CRLF，(.*)$ 会把 \r 留在值上 —— 不 strip 就比不出相等
+                return {k: v.strip() for k, v in re.findall(
+                    r'(?m)^([A-Za-z][A-Za-z-]+):\s*(.*?)\s*$',
+                    z.read('META-INF/MANIFEST.MF').decode('utf-8', 'replace'))}
+        nm, dm = mf(jar_path), mf(dev_jar_path)
+        mfdiff = sorted(k for k in set(nm) | set(dm) if nm.get(k) != dm.get(k))
+        check(nm.get('Implementation-Version') == '%s-netease' % version
+              and set(mfdiff) <= {'Implementation-Version', 'Implementation-Timestamp'},
+              'manifest 里只有版本与时间戳变（其余字段两份一致）',
+              'Implementation-Version %s → %s；不同的键 %s'
+              % (dm.get('Implementation-Version'), nm.get('Implementation-Version'), mfdiff or '无'))
+        strip = lambda s: '\n'.join(l for l in s.splitlines() if not re.match(r'^\s*version\s*=', l))
+        check(strip(net_toml) == strip(dev_toml), '两份 mods.toml 只差 version 那一行',
+              '开发包 %s / 网易包 %s' % (dev_ver, net_ver))
     else:
-        check(False, '开发包在场（用来核对 -netease 产物同源）', dev_jar_path)
+        check(False, '开发包在场（用来做逐条目 CRC 的同源核对）', dev_jar_path)
     with zipfile.ZipFile(jar_path) as z:
         names = set(z.namelist())
         # 硬断言：网易客户端一旦真的去用包内 jarjar 就会静默退出
@@ -249,14 +308,14 @@ def main():
     print('  两个产物：%s  +  %s' % (jar_name, dep_name))
 
     if '--no-build' not in sys.argv:
-        build()
+        build(version)
     else:
         print('== 1/4 构建 ==  （--no-build，跳过）')
 
     if not check(os.path.isfile(jar_path), '模组产物存在', jar_path):
         finish()
         return
-    inspect(jar_path, dev_jar, dep_path, geckolib_version)
+    inspect(jar_path, dev_jar, dep_path, geckolib_version, version)
     if not os.path.isfile(dep_path):
         finish()
         return

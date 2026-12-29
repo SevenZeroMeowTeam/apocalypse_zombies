@@ -401,19 +401,32 @@ tasks.register('neteaseLibs', Copy) {
     into layout.buildDirectory.dir('netease')
 }
 
-// 网易版产物命名：apocalypse_zombies-<ver>-netease.jar（与开发包一眼可分）。
+// 网易版产物：apocalypse_zombies-<ver>-netease.jar，**包内版本也带 -netease**。
 //
-// 用 Copy 而**不是** Zip：内容与默认交付包逐字节相同 —— 只是同一份 reobf 输出改个名字。
-// 重新打包会改 manifest 里的 Implementation-Timestamp，反而让「md5 相等」这种最简单的
-// 核对手段失效。要差异化构建就在 from 里加过滤。
+// 后缀必须在构建时给（`-Pmod_version=<ver>-netease`），不是事后改包：`processResources` 只有一个
+// `mod_version` 可以 expand，包内 mods.toml 的 version / manifest 的 Implementation-Version 都从它来。
+// 6.19.0 之前这里用 Copy 把开发包**原样改名**，于是网易包与 main 的包在客户端模组列表、
+// DEBUG 日志（`Found valid mod file … with {apocalypse_zombies} mods - versions {6.18.0}`）、
+// 崩溃报告里长得一模一样，只有文件名能分 —— 装错包、或者两家版本对不上都看不出来。
+// 现在带 -netease 之后：同源核对改成「除 `META-INF/mods.toml` 外逐条目 CRC 相同」
+// （tools/deploy_netease.py 里是硬断言），比整包 md5 更严，也不受重打包的 manifest 时间戳影响。
 //
 // 落 build/netease/ 与依赖包同位（刻意不写 build/libs：Copy 会把整个目录声明成输出，
 // 与 jar 任务的输出目录重叠会被 Gradle 拒绝 —— neteaseLibs 的注释里记过这条）。
+def neteaseVersion = mod_version.endsWith('-netease') ? mod_version : "${mod_version}-netease"
+
 tasks.register('neteaseJar', Copy) {
     group = 'build'
-    description = '网易 Java 版：把 reobf 后的交付包改名为 <name>-netease.jar，与依赖包同置 build/netease/'
+    description = '网易 Java 版：把版本串带 -netease 的 reobf 交付包拷进 build/netease/（要 -Pmod_version=<ver>-netease）'
     dependsOn tasks.named('jar'), tasks.named('reobfJar')
     from(tasks.named('jar').flatMap { it.archiveFile })
     into layout.buildDirectory.dir('netease')
-    rename { "apocalypse_zombies-${project.version}-netease.jar" }
+    rename { "apocalypse_zombies-${neteaseVersion}.jar" }
+    doFirst {
+        if (!mod_version.endsWith('-netease')) {
+            throw new GradleException(
+                "neteaseJar 要用带后缀的版本串构建：./gradlew neteaseJar neteaseLibs -Pmod_version=${mod_version}-netease\n" +
+                "        否则包内 mods.toml 的 version 还是 ${mod_version}，与 main 的包无法区分（6.19.0 之前就是这么发的）")
+        }
+    }
 }
