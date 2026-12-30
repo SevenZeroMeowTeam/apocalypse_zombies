@@ -173,15 +173,19 @@
 > `m_135815_`，平台侧都在，所以条数不涨）、包内自检 16/16，包内版本仍是 `6.19.0-netease`。
 > 验收看 DEBUG 里出现 `[自动补中文] 补丁表载入：N 条（指纹 …）`，不再是「补丁表缺失」。
 >
-> **同一轮 A/B 顺带纠正了崩溃归因**：只把我们的 jar 从 `mods/` 挪走、留下 `geckolib`，客户端就走过原先的断点
-> 正常进世界（`Receiver: 8 2 / smid:2050` → `Loaded 2 advancements` → `Saving and pausing game...`）
-> ⇒「进世界 1 秒静默消失」的扳机在**我们 jar 里**，不是平台侧；12-24 老包同样消失只说明**不是 6.19.0 回归**。
-> 死亡仍然由 JVM 外部下手（无 FML 报告 / 无栈 / 无 `hs_err_pid*` / 无 WER，MCStudio 存活），
-> 而补中文这条子系统当晚是惰性的（miss → 空表 → `apply()` 直接返回），不是它杀的。
+> **同一轮 A/B 当时把崩溃归因改成「扳机在我们 jar 里」——这一条到 12-30 又作废了**：把 12-24 / 12-29 / 12-30
+> 全部 26 次进世界的会话合起来打分（`F:\mcmod\packages\netease-join-check\check.py`），**同一个
+> `az-6.15.0-netease.jar` 既在 20:58 死过（0.16 s）、又在 21:06（43.7 s）和 12:20（350.9 s）活过**，
+> 活/死唯一 26/26 对齐的观测是「进世界后启动器有没有回 socket 消息（cmd 8 = 皮肤应答）」，与 jar 内容无关
+> ⇒ 那次「挪走我们的 jar 就能进世界」只是那一次启动器状态好；扳机在 MCStudio 自己的账号 API / SDK
+> （每次登录后约 1 s 报 `ApiActivate failed` + `ApiActivate retry …, result:False`，每次启动报
+> `StudioEnvSdkHelper init error! code: 201` + `Support Component cache failed`）。版本二分没有意义。
+> 死亡仍然由 JVM 外部下手（无 FML 报告 / 无栈 / 无 `hs_err_pid*` / 无 WER，MCStudio 存活）。
 > **另记一条构建坑**：`:jar` 会两次报 `Could not add file '…silver_bell.animation.json' to ZIP`，
 > 那文件 895,105 B 完好可读 —— 是 `processResources` 刚拷完时的瞬时文件锁，重试即可；但**失败的 `:jar`
 > 会删掉 `build/libs/<ver>.jar`**，随后 `neteaseJar` 就没有同源比对基准了，别只看退出码。
-> **这个修法只在网易线**，main 的同名文件仍带着老 bug，要 forward-port。
+> **这笔修法已 forward-port 到主线**：main 的 `6.19.1` 带同一笔修复，两边 `AutoLangPatch.java` 除 ResourceLocation
+> 写法外逐字节相同（主线用 `fromNamespaceAndPath`，网易线保持两参构造器 —— 运行时没有 1.19.3 的便捷静态，见 `util/RLs`）。
 
 - **网易产物**：`build/netease/apocalypse_zombies-1.1.46-netease.jar`（2,072,194 B · 259 条目），由 `neteaseJar`
   （Copy 改名，**不重新打包**）产出 ⇒ 与 `build/libs/apocalypse_zombies-1.1.46.jar` **逐字节相同**
@@ -378,6 +382,43 @@ python tools/deploy_netease.py --no-build # 复用已有产物，只做出货与
 启动器会话日志 `%LOCALAPPDATA%\Netease\MCStudio\log\<日期>\<时间戳>.log` 里的
 `Support Component cache failed for unknown reason`、`StudioEnvSdkHelper init error! code: 201 initialize download error`；
 以及事件日志里的 `NVIDIA OpenGL driver failed DxPresent (createDevice)`。
+
+### 追加：「模组本地自动翻译」在 1.20.1 上其实一直没生效（2026-12-29 查明）
+
+**现象**：网易端实测 DEBUG 日志停在 `[自动补中文] 当前语言表不可写，跳过本轮`，一屏英文。
+`AutoLangPatch` 从 v6.12.0 起就是「拿 `Language.getInstance().getLanguageData()` 直接
+`putIfAbsent`」——**这条路在 1.20.1 上根本写不进去，dev 与网易端都一样**，不是网易的差异：
+
+| 字节码事实（`javap -p -c` 实测） | 结论 |
+|---|---|
+| 网易 `forge-1.20.1-47.3.0-client.jar` 的 `ClientLanguage#m_264420_`（load）末尾是 `158: new ClientLanguage` + `163: ImmutableMap.copyOf` | 活的语言表是 guava 不可变表 |
+| 未打补丁的 `client-1.20.1-…-srg.jar` 同一方法 **偏移量完全相同**（158/163） | 这是 **1.20.1 原版行为**，不是网易改的 |
+| `ClientLanguage#getLanguageData()` = `getfield f_118910_; areturn` | Forge 那个「取活表」的入口返回的就是这张不可变表 |
+| `Language#getLanguageData()`（基类）= `ImmutableMap.of()`；兜底实例 `Language$1` 覆写返回自己那个 `HashMap` | 引导期兜底实例反而可写，但它随后会被真实例换掉，写进去等于白写 |
+
+顺带还有一个把一次失败放大成整局失败的 bug：`written = live` 记在**尝试写之前**，于是
+`tickFallback()` 之后每 tick 都比对同一个表并提前返回，连「下一次重载换实例再试」的机会都没了。
+
+**改法**（`client/AutoLangPatch`）：写之前先做一次无害探针写（`putIfAbsent` + `remove`），
+不可写就把 `ClientLanguage` 内部那张表换成 `HashMap` 副本 —— **只换内部表、不换实例**，
+`instanceof`、Forge 与别的模组的读取都不受影响。字段是**按「类型是 `Map` 的非静态字段」认的**，
+不写死名字：开发环境是官方映射、出货包是 SRG `f_118910_`，写死哪个都会在另一侧失效；
+`ClientLanguage` 只有那一个 Map 字段，同一层里出现第二个就认不准、直接罢手。
+`written` 改到拿到可写表之后才记，换表失败的实例记进 `unfixable`，每实例只试一次、只喊一次。
+
+**为什么这样写是安全的**（本机 `jdk-17` 17.0.12+8-LTS-286 —— 与网易客户端同一个 JVM 构建 —— 实跑验证）：
+`private final` 的**实例**字段在 `setAccessible(true)` 后反射写入不抛异常，`getLanguageData()` 与
+`getOrDefault` 两条读路径都看到新表，且改写之后 500 万次热循环读仍然全部命中新值
+（HotSpot 默认不把非静态 final 当常量折叠，`TrustFinalNonStaticFields` 默认关闭）；
+旧那张不可变表本身不动，别处若缓存过它只是看不到新增词条，不会读到坏数据。
+
+**门禁与状态**：api 4/4 · link **0 条未解析 / 1690 条** · deploy **16/16**（本改动没碰任何
+forge/原版 API 面，只用 `java.lang.reflect`）。已装进网易测试实例（`mods/apocalypse_zombies-6.19.0-netease.jar`，
+41,437,134 B，md5 `c355aca7b194…`），**真机验收已做**（12-30 22:09 那次进世界后活了 205 秒）：DEBUG 里三行齐全 ——
+`[自动补中文] 补丁表载入：2257 条（指纹 cd7108676c4356e9）` →
+`[自动补中文] 语言表是不可变副本（7378 条），已换成可写副本` →
+`[自动补中文] 语言 zh_cn：表内 2257 条，本次补 2231 条（模组自带中文优先）`。
+main 线同一个文件带同样的 bug（该功能在 dev 上同样是空转），已随 **6.19.1** forward-port 并发版。
 
 ## 七、相关文件
 

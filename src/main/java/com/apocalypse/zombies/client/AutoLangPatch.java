@@ -20,8 +20,11 @@ import net.minecraftforge.fml.common.Mod;
 
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Locale;
@@ -45,10 +48,14 @@ import java.util.concurrent.Executor;
  * 英文也不编中文</b>：条目里每一个英文词都必须被认出（或是明确登记的专名），出现 the / of /
  * 动词过去式这类句子痕迹就整条放弃，所以不会出现「Got 木质?」这种半英半中的怪话。</p>
  *
- * <p><b>运行期只补空位</b>：Forge 给 {@link Language} 加了 {@code getLanguageData()}，
- * 返回的就是客户端语言表那个活的 {@code Map}（1.20.1 的 {@code ClientLanguage} 没有 per-key
- * 缓存，写进去立刻生效）。这里全程用 {@code putIfAbsent}：模组自己补的中文、玩家资源包的中文、
- * 我们后装的中文，优先级依次递减 —— 哪天上游作者自己译了，我们这条自动让位。</p>
+ * <p><b>运行期只补空位</b>：Forge 给 {@link Language} 加了 {@code getLanguageData()}。但 1.20.1
+ * 原版 {@code ClientLanguage#load} 收尾是 {@code new ClientLanguage(ImmutableMap.copyOf(map), …)}
+ * ——<b>活的语言表是不可变的</b>（dev 的 47.4.0 与网易端 47.3.0 字节码一致，都是 guava
+ * {@code ImmutableMap}），直接写必抛 {@code UnsupportedOperationException}。所以先用一次无害探针写
+ * 判断可写不可写，不可写就把 {@code ClientLanguage} 那个 {@code Map} 字段换成 {@code HashMap} 副本
+ * （见 {@link #makeWritable}）：对象身份不变，只换内部那张表，之后 {@code getLanguageData()} 与
+ * {@code getOrDefault} 走的都是新表。写入全程 {@code putIfAbsent}：模组自己补的中文、玩家资源包的
+ * 中文、我们后装的中文，优先级依次递减 —— 哪天上游作者自己译了，我们这条自动让位。</p>
  *
  * <p><b>时机</b>：走 {@link RegisterClientReloadListenersEvent}。原版把语言读进
  * {@code ClientLanguage} 的那个监听器注册在我们前面，barrier 之后它的 apply 已经跑完，
@@ -60,7 +67,7 @@ import java.util.concurrent.Executor;
  * {@code reloadResources} 在进主菜单时才发生 —— 谁先谁后取决于注册顺序之外的加载细节。
  * 所以记住自己写进过哪个 {@code Map}，主线程 tick 发现语言表被换掉了就再补一次；
  * 换语言、F3+T 之后同理自动跟上。同一轮读不到补丁表也不算失败（网易端实测引导期
-     * {@code mod_resources} 尚未挂载）：既不缓存「缺失」、留待下一轮重载重试，也从本模组 jar 兜底读一次。</p>
+ * {@code mod_resources} 尚未挂载）：既不缓存「缺失」、留待下一轮重载重试，也从本模组 jar 兜底读一次。</p>
  *
  * <p><b>只管客户端显示</b>：不改任何物品、方块、实体数据，也不碰服务端（服务端不需要翻译）。
  * 关掉 {@code lang.auto_translate_mod_lang} 或把游戏语言切回非中文，名字立刻回到原样。</p>
@@ -80,6 +87,10 @@ public final class AutoLangPatch {
     private static volatile Map<String, String> written;
     /** 真正被我们塞进去的键（撤回时用）；跨实例累积没关系，撤回按值匹配。 */
     private static volatile Set<String> inserted = Collections.emptySet();
+    /** 探针写用的键，试完立刻删。 */
+    private static final String PROBE_KEY = "apocalypse_zombies:auto_lang.probe";
+    /** 换不动表的实例：每个实例只试一次、只喊一次，免得每 tick 重试刷日志。 */
+    private static volatile Language unfixable;
 
     private AutoLangPatch() {
     }
@@ -192,13 +203,22 @@ public final class AutoLangPatch {
         if (entries == null || entries.isEmpty() || minecraft == null) {
             return;
         }
+        Language lang;
         Map<String, String> live;
         try {
-            live = Language.getInstance().getLanguageData();
+            lang = Language.getInstance();
+            live = lang.getLanguageData();
         } catch (Exception e) {
             return;   // 语言实例还没装配好，这一轮整个跳过
         }
-        written = live;   // 无论补不补，都算对着这个表看过了；表被换掉时 tick 会再来一遍
+        if (live == written) {
+            return;   // 这张表已经补过了（tick 兜底每 tick 调一次，别重复走一遍全表）
+        }
+        live = writable(lang, live);
+        if (live == null) {
+            return;   // 换不了表；可写判断与 makeWritable 各自已经留过日志
+        }
+        written = live;   // 拿到可写表才算「对着这张表看过」
         try {
             String selected = minecraft.getLanguageManager().getSelected();
             if (!ClientConfig.SPEC.isLoaded() || !ClientConfig.AUTO_TRANSLATE_MOD_LANG.get()
@@ -225,11 +245,80 @@ public final class AutoLangPatch {
             ApocalypseZombies.LOGGER.info("[自动补中文] 语言 {}：表内 {} 条，本次补 {} 条（模组自带中文优先）",
                     selected, entries.size(), added);
         } catch (UnsupportedOperationException e) {
-            // 兜底 Language 实例给的是不可变空表（语言加载失败的降级路径），放弃这一轮就好。
-            ApocalypseZombies.LOGGER.warn("[自动补中文] 当前语言表不可写，跳过本轮");
+            // 探针说可写、真写却挨抛（并发换表之类的边角）：认输，别每 tick 重来。
+            unfixable = lang;
+            written = null;
+            ApocalypseZombies.LOGGER.warn("[自动补中文] 当前语言表不可写，跳过本轮", e);
         } catch (Exception e) {
             ApocalypseZombies.LOGGER.warn("[自动补中文] 补词条未完成，界面照常使用原名", e);
         }
+    }
+
+    /** 要写之前先确认这张表写得进去；写不进去就换一张，换不动返回 {@code null}（这一轮整个跳过）。 */
+    private static Map<String, String> writable(Language lang, Map<String, String> live) {
+        try {
+            live.putIfAbsent(PROBE_KEY, PROBE_KEY);
+            live.remove(PROBE_KEY);
+            return live;
+        } catch (UnsupportedOperationException e) {
+            // 预期路径：1.20.1 的 ClientLanguage 装的就是 ImmutableMap，见类注释。
+        } catch (Exception e) {
+            ApocalypseZombies.LOGGER.warn("[自动补中文] 语言表探针失败，跳过本轮", e);
+            return null;
+        }
+        if (lang == unfixable) {
+            return null;   // 这个实例换过一次没换成，等下一次重载换实例再说
+        }
+        Map<String, String> copy = makeWritable(lang);
+        if (copy == null) {
+            unfixable = lang;
+        }
+        return copy;
+    }
+
+    /**
+     * 把 {@code ClientLanguage} 内部那张不可变的表换成 {@code HashMap} 副本。
+     *
+     * <p>按「类型是 {@code Map} 的非静态字段」找，不写死字段名：开发环境是官方映射、出货包是 SRG
+     * （{@code f_118910_}），写死哪个都会在另一侧失效；{@code ClientLanguage} 只有那一个 Map 字段，
+     * 同一层里若出现第二个就认不准、直接罢手。只换内部表、不换实例，所以 {@code instanceof}、
+     * Forge 与别的模组的读取都不受影响；换实例（改语言 / F3+T）后由 tick 兜底再来一遍。</p>
+     */
+    private static Map<String, String> makeWritable(Language lang) {
+        try {
+            for (Class<?> c = lang.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                Field target = null;
+                boolean ambiguous = false;
+                for (Field f : c.getDeclaredFields()) {
+                    if (Modifier.isStatic(f.getModifiers()) || f.getType() != Map.class) {
+                        continue;
+                    }
+                    if (target != null) {
+                        ambiguous = true;
+                        break;
+                    }
+                    target = f;
+                }
+                if (ambiguous) {
+                    break;
+                }
+                if (target == null) {
+                    continue;   // 这一层没有表，去父类找（ClientLanguage 的表在自身，父类 Language 无字段）
+                }
+                target.setAccessible(true);
+                @SuppressWarnings("unchecked")
+                Map<String, String> old = (Map<String, String>) target.get(lang);
+                Map<String, String> copy = new HashMap<>(old);
+                target.set(lang, copy);
+                ApocalypseZombies.LOGGER.info("[自动补中文] 语言表是不可变副本（{} 条），已换成可写副本", old.size());
+                return copy;
+            }
+            ApocalypseZombies.LOGGER.warn("[自动补中文] 没在 {} 里认出语言表字段，本次不补词条",
+                    lang.getClass().getName());
+        } catch (Throwable t) {
+            ApocalypseZombies.LOGGER.warn("[自动补中文] 语言表换成可写副本失败，本次不补词条", t);
+        }
+        return null;
     }
 
     /**

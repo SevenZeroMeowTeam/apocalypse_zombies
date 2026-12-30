@@ -5,7 +5,7 @@ Forge 1.20.1 的末日僵尸模组。僵尸按全局等级与尸潮波次逐阶�
 
 | | |
 |---|---|
-| **当前版本** | `6.19.0` |
+| **当前版本** | `6.19.1` |
 | **Minecraft** | 1.20.1 |
 | **Forge** | 47.4.0+（开发机运行实例 47.4.27） |
 | **GeckoLib** | 4.8.4 —— **硬依赖**（`mandatory=true`），由玩家自行安装，本模组不捆绑 |
@@ -316,6 +316,26 @@ cp build/libs/apocalypse_zombies-<ver>.jar \
 ---
 
 ## 更新日志
+
+### 6.19.1 — 2026-12-30
+
+**自动补中文修到真能用：1.20.1 那张语言表本来就是不可变的，此前所有版本的运行期补词条都在空转；引导期读不到补丁表也不再被缓存成永久失效。**
+
+- **不可变语言表**（`client/AutoLangPatch.makeWritable`）：原版 `ClientLanguage#load` 收尾是
+  `new ClientLanguage(ImmutableMap.copyOf(map), …)`，dev 的 Forge 47.4.0 与网易端的 47.3.0 字节码一致，
+  都是 guava `ImmutableMap`。Forge 加的 `getLanguageData()` 返回的就是这张表，所以 `putIfAbsent`
+  必然抛 `UnsupportedOperationException` —— 自 v6.12.0 装上自动补中文以来，它在 dev 和网易端**一条都没补进去过**。
+  现在先用一次无害探针写判断可写性，不可写就把 `ClientLanguage` 那个 `Map` 字段换成 `HashMap` 副本：
+  **对象身份不变，只换内部那张表**，`getLanguageData()` 与 `getOrDefault` 之后走的都是新表；
+  换不动的实例（非 `ClientLanguage`）只试一次、只喊一次，不会每 tick 重试刷日志。
+- **引导期缓存中毒**：`reloadResources` 在 `mod_resources` 挂载之前会先跑一轮，那一轮读不到
+  `auto_lang/entries.json` 曾被当成「这张表不存在」永久记住，之后再也没有补过。现在缺失不缓存、
+  留待下一轮重载重试，并且**直接从本模组 jar 兜底读一次**（表是随 jar 打包的静态内容，与挂载顺序无关）。
+- **实机验证**：dev 实例（Forge 47.4.0）读到「语言表是不可变副本（7378 条），已换成可写副本 → 本次补 2231 条」，
+  词条表指纹与网易端一致；网易 Java 1.20（MC 1.20.1 + Forge 47.3.0）12-30 22:09 进世界后正常游玩、
+  模组不再被启动器终止。
+- 只动客户端显示，**配置项、注册表、存档格式、数值全部未变**（仍是 308 项）；
+  关掉 `lang.auto_translate_mod_lang` 或把游戏语言切回非中文，名字立刻回到原样。
 
 ### 6.19.0 — 2026-12-29
 
